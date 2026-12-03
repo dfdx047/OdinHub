@@ -199,6 +199,7 @@ class MainViewModel @Inject constructor(
                 isDllImported = com.dfdx047.odinhub.models.FeatureFlags.GRAPHICS_ENGINE_AVAILABLE && losslessManager.isDllImported,
 
                 overlayEnabled = prefs.overlayEnabled,
+                hideSidebarHandle = prefs.hideSidebarHandle,
                 overlayHandleOpacity = prefs.overlayHandleOpacity,
                 overlayHandleWidth = prefs.overlayHandleWidth,
 
@@ -596,6 +597,7 @@ class MainViewModel @Inject constructor(
     fun finishWelcomeSetup() { prefs.isFirstRun = false }
     fun isFirstRun(): Boolean = prefs.isFirstRun
     fun toggleOverlay(enabled: Boolean) { prefs.overlayEnabled = enabled; _uiState.update { it.copy(overlayEnabled = enabled) }; val intent = Intent(context, GamingOverlayService::class.java); if (enabled) context.startService(intent) else context.stopService(intent) }
+    fun toggleHideSidebarHandle(enabled: Boolean) { prefs.hideSidebarHandle = enabled; _uiState.update { it.copy(hideSidebarHandle = enabled) } }
     // ---- HUD de desempenho ----
     val hudConfig: StateFlow<com.dfdx047.odinhub.models.HudConfig> get() = prefs.hudConfigFlow
     fun updateHudConfig(config: com.dfdx047.odinhub.models.HudConfig) {
