@@ -132,6 +132,16 @@ class SharedPrefsRepo @Inject constructor(
     val appearanceVersion: kotlinx.coroutines.flow.StateFlow<Int> get() = _appearanceVersion
     fun notifyAppearanceChanged() { _appearanceVersion.value = _appearanceVersion.value + 1 }
     var overlayEnabled: Boolean get() = prefs.getBoolean("overlay_enabled", false); set(value) = prefs.edit().putBoolean("overlay_enabled", value).apply()
+    var hideSidebarHandle: Boolean
+        get() = prefs.getBoolean("overlay_hide_sidebar_handle", false)
+        set(value) {
+            prefs.edit().putBoolean("overlay_hide_sidebar_handle", value).apply()
+            _hideSidebarHandleFlow.value = value
+        }
+    private val _hideSidebarHandleFlow = kotlinx.coroutines.flow.MutableStateFlow(
+        prefs.getBoolean("overlay_hide_sidebar_handle", false)
+    )
+    val hideSidebarHandleFlow: kotlinx.coroutines.flow.StateFlow<Boolean> get() = _hideSidebarHandleFlow
     var overlayHandleOpacity: Float get() = prefs.getFloat("overlay_handle_opacity", 0.5f); set(value) = prefs.edit().putFloat("overlay_handle_opacity", value).apply()
     var overlayHandleWidth: Int get() = prefs.getInt("overlay_handle_width", 22); set(value) = prefs.edit().putInt("overlay_handle_width", value).apply()
 

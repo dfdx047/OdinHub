@@ -385,6 +385,7 @@ private fun OverlayHandlePreview(
     theme: ConsoleTheme,
     handleOpacity: Float,
     handleWidthDp: Int,
+    hideSidebarHandle: Boolean,
     isEn: Boolean,
 ) {
     Column {
@@ -404,7 +405,9 @@ private fun OverlayHandlePreview(
                 .border(1.dp, theme.text.copy(alpha = 0.1f), RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.CenterEnd,
         ) {
-            Box(
+            if (hideSidebarHandle) {
+                Text(if (isEn) "Hidden" else "Oculto", color = theme.text.copy(alpha = 0.45f), fontFamily = theme.fontFamily, fontSize = 11.sp, modifier = Modifier.padding(end = 12.dp))
+            } else Box(
                 modifier = Modifier
                     .width(handleWidthDp.dp)
                     .height(70.dp)
@@ -968,6 +971,14 @@ fun SystemPanel(
                     })
                 }
                 Spacer(Modifier.height(16.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (isEn) "Hide sidebar handle" else "Esconder puxador lateral", color = theme.text, fontFamily = theme.fontFamily)
+                    ConsoleToggle(checked = uiState.hideSidebarHandle, theme = theme, onCheckedChange = {
+                        viewModel.toggleHideSidebarHandle(it)
+                        playClick()
+                    })
+                }
+                Spacer(Modifier.height(12.dp))
                 // "Opacidade do Fundo" removida daqui de propósito: era um controlo duplicado e
                 // não-funcional em relação ao painel de Settings. A aba "Visuals" do próprio
                 // overlay (QuickAccessContent.kt) já tem o slider real que controla
@@ -976,10 +987,10 @@ fun SystemPanel(
                 // parecer "não fazer nada". A preferência e updateOverlayPanelOpacity() continuam
                 // a existir; só a linha duplicada da UI foi removida.
                 Text((if (isEn) "Handle opacity: " else "Opacidade do puxador: ") + "${(uiState.overlayHandleOpacity * 100).toInt()}%", color = theme.text, fontFamily = theme.fontFamily, fontSize = 12.sp)
-                Slider(value = uiState.overlayHandleOpacity, onValueChange = { viewModel.updateHandleOpacity(it) }, valueRange = 0.1f..1.0f, colors = SliderDefaults.colors(thumbColor = theme.primary, activeTrackColor = theme.primary))
+                Slider(value = uiState.overlayHandleOpacity, onValueChange = { viewModel.updateHandleOpacity(it) }, enabled = !uiState.hideSidebarHandle, valueRange = 0.1f..1.0f, colors = SliderDefaults.colors(thumbColor = theme.primary, activeTrackColor = theme.primary))
                 Spacer(Modifier.height(8.dp))
                 Text((if (isEn) "Handle width: " else "Espessura do puxador: ") + "${uiState.overlayHandleWidth} dp", color = theme.text, fontFamily = theme.fontFamily, fontSize = 12.sp)
-                Slider(value = uiState.overlayHandleWidth.toFloat(), onValueChange = { viewModel.updateHandleWidth(it.toInt()) }, valueRange = 16f..36f, colors = SliderDefaults.colors(thumbColor = theme.primary, activeTrackColor = theme.primary))
+                Slider(value = uiState.overlayHandleWidth.toFloat(), onValueChange = { viewModel.updateHandleWidth(it.toInt()) }, enabled = !uiState.hideSidebarHandle, valueRange = 16f..36f, colors = SliderDefaults.colors(thumbColor = theme.primary, activeTrackColor = theme.primary))
 
                 Spacer(Modifier.height(16.dp))
                 // O puxador real só existe DENTRO de um jogo, por isso configurar a opacidade e a
@@ -991,6 +1002,7 @@ fun SystemPanel(
                     theme = theme,
                     handleOpacity = uiState.overlayHandleOpacity,
                     handleWidthDp = uiState.overlayHandleWidth,
+                    hideSidebarHandle = uiState.hideSidebarHandle,
                     isEn = isEn,
                 )
             }

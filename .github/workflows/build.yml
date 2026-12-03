@@ -6,9 +6,10 @@ name: Build Odin Hub
 # e um APK assim nunca instala por cima da versão anterior).
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feat/hide-sidebar-handle" ]
   pull_request:
     branches: [ "main" ]
+  workflow_dispatch:
 
 jobs:
   build:
