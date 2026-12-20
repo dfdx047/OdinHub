@@ -107,8 +107,8 @@ class GraphicsEngineManager @Inject constructor(
             extFile.writeText(iniContent)
             // Também escreve em /data/local/tmp/odinhub_gfx.ini (legível por qualquer processo) via root/PServer
             if (executor.pServerAvailable) {
-                executor.executeAsRoot("cp ${extFile.absolutePath} $TMP_CONFIG_PATH")
-                executor.executeAsRoot("chmod 644 $TMP_CONFIG_PATH")
+                executor.executeAsRoot("cp ${extFile.absolutePath} $TMP_CONFIG_PATH && chmod 644 $TMP_CONFIG_PATH")
+                executor.executeAsRoot("touch $TMP_TELEMETRY_PATH && chmod 666 $TMP_TELEMETRY_PATH")
             }
         }.onFailure { Log.w(TAG, "writeConfigFiles falhou", it) }
     }
@@ -171,9 +171,10 @@ class GraphicsEngineManager @Inject constructor(
         val extTel = File(context.getExternalFilesDir(null) ?: context.filesDir, "graphics_telemetry.txt")
         val raw = runCatching {
             val tmp = File(TMP_TELEMETRY_PATH)
+            val readable = listOf(tmp, extTel).filter { it.exists() && it.canRead() && it.length() > 0L }
+            val newest = readable.maxByOrNull { it.lastModified() }
             when {
-                extTel.canRead() -> extTel.readText()
-                tmp.canRead() -> tmp.readText()
+                newest != null -> newest.readText()
                 executor.outputCaptureWorks -> executor.executeAsRoot("cat $TMP_TELEMETRY_PATH").getOrNull()
                 else -> null
             }
@@ -197,7 +198,7 @@ class GraphicsEngineManager @Inject constructor(
         private const val TAG = "GraphicsEngineManager"
         const val VULKAN_LAYER_NAME = "VK_LAYER_ODIN_graphics"
         const val ICD_LIB_NAME = "libvulkan_odinhub.so"
-        const val ADRENOTOOLS_ZIP_NAME = "OdinHub-ZeroFG-FSR-Driver.zip"
+        const val ADRENOTOOLS_ZIP_NAME = "OdinHub-FSR-Adrenotools-Driver.zip"
         const val TMP_CONFIG_PATH = "/data/local/tmp/odinhub_gfx.ini"
         const val TMP_TELEMETRY_PATH = "/data/local/tmp/odinhub_gfx_telemetry.txt"
         private val PKG_REGEX = Regex("[A-Za-z0-9_.]+")
@@ -205,13 +206,13 @@ class GraphicsEngineManager @Inject constructor(
         val ADRENOTOOLS_META_JSON = """
             {
               "schemaVersion": 1,
-              "name": "OdinHub ZeroFG v1.3 + FSR1 RCAS",
-              "description": "Wraps Adreno/Turnip with ZeroFG v1.3 Frame Generation (2x/3x/4x) and AMD FidelityFX FSR1 RCAS compute sharpening. Controlled live from Odin Hub.",
-              "author": "Odin Hub (ZeroFG Apache-2.0 + AMD FSR1 MIT)",
-              "packageVersion": "1",
+              "name": "OdinHub Adreno Wrapper (FSR1 RCAS)",
+              "description": "Android Vulkan HAL (HMI) wrapper over Adreno with live AMD FidelityFX FSR1 RCAS compute sharpening controlled by Odin Hub.",
+              "author": "Odin Hub (AMD FSR1 MIT)",
+              "packageVersion": "2",
               "vendor": "OdinHub",
-              "driverVersion": "ZeroFG-1.3.0",
-              "minApi": 33,
+              "driverVersion": "Vulkan 1.4.0",
+              "minApi": 28,
               "libraryName": "libvulkan_odinhub.so"
             }
         """.trimIndent()

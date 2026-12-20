@@ -43,9 +43,9 @@ APK="build/release/OdinHub-$TAG.apk"
 cp "$APK_SRC" "$APK"
 cp "$APK_SRC" "APK/versao-jogavel/OdinHub-$TAG.apk"
 
-# Empacota o driver Adrenotools (libvulkan_odinhub.so extraída do APK release + meta.json)
+# Empacota o driver Adrenotools (Android HAL HMI: libvulkan_odinhub.so + meta.json)
 # e o manifesto da camada Vulkan (VK_LAYER_ODIN_graphics.json) para anexar na release.
-DRIVER_ZIP="build/release/OdinHub-$TAG-ZeroFG-FSR-Driver.zip"
+DRIVER_ZIP="build/release/OdinHub-$TAG-FSR-Adrenotools-Driver.zip"
 LAYER_JSON="build/release/VK_LAYER_ODIN_graphics.json"
 python3 - "$APK" "$DRIVER_ZIP" "$LAYER_JSON" "$TAG" <<'PY'
 import sys, zipfile
@@ -56,13 +56,13 @@ with zipfile.ZipFile(apk_path, "r") as apk:
 
 meta_json = f"""{{
   "schemaVersion": 1,
-  "name": "OdinHub ZeroFG v1.3 + FSR1 RCAS ({tag})",
-  "description": "Wraps Adreno/Turnip with ZeroFG v1.3 Frame Generation (2x/3x/4x) and AMD FidelityFX FSR1 RCAS compute sharpening. Controlled live from Odin Hub.",
-  "author": "Odin Hub (ZeroFG Apache-2.0 + AMD FSR1 MIT)",
-  "packageVersion": "1",
+  "name": "OdinHub Adreno Wrapper (FSR1 RCAS {tag})",
+  "description": "Android Vulkan HAL (HMI) wrapper over Adreno with live AMD FidelityFX FSR1 RCAS compute sharpening controlled by Odin Hub.",
+  "author": "Odin Hub (AMD FSR1 MIT)",
+  "packageVersion": "2",
   "vendor": "OdinHub",
-  "driverVersion": "ZeroFG-1.3.0-{tag}",
-  "minApi": 33,
+  "driverVersion": "Vulkan 1.4.0",
+  "minApi": 28,
   "libraryName": "libvulkan_odinhub.so"
 }}
 """
@@ -90,7 +90,7 @@ with open(json_path, "w", encoding="utf-8") as f:
     f.write(layer_json)
 PY
 
-cp "$DRIVER_ZIP" "APK/versao-jogavel/OdinHub-$TAG-ZeroFG-FSR-Driver.zip"
+cp "$DRIVER_ZIP" "APK/versao-jogavel/OdinHub-$TAG-FSR-Adrenotools-Driver.zip"
 cp "$LAYER_JSON" "APK/versao-jogavel/VK_LAYER_ODIN_graphics.json"
 
 echo "▶ Tag $TAG e envio para o GitHub…"

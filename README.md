@@ -229,7 +229,8 @@ Starting with **v0.16**, Odin Hub ships a real Vulkan graphics engine:
 - **ZeroFG v1.3** (Apache-2.0): optical-flow frame generation (2× / 3× / 4×) with configurable pacing — no external `Lossless.dll` required.
 - **AMD FidelityFX FSR1 RCAS** (MIT): Vulkan compute contrast-adaptive sharpening with live sharpness control.
 - **Hexagon NPU / CDSP diagnostics:** checks live whether the Qualcomm CDSP is unlocked or disabled in the firmware DTBO and automatically falls back to Adreno Vulkan compute.
-- **Adrenotools Driver Wrapper (`OdinHub-v0.16-ZeroFG-FSR-Driver.zip`):** available in the [Releases](https://github.com/dfdx047/OdinHub/releases) or exported in one tap from **Display › Export Adrenotools Driver (.zip)** so any emulator supporting Custom GPU Drivers (Eden, Citron, Dolphin, ARMSX2, PPSSPP, Vita3K, Winlator) gets ZeroFG + FSR1 RCAS on Android 15 **without root**.
+- **Adrenotools Driver Wrapper (`OdinHub-v0.16.1-FSR-Adrenotools-Driver.zip`):** Android Vulkan HAL (`HMI`) wrapper over Qualcomm Adreno available in the [Releases](https://github.com/dfdx047/OdinHub/releases) or exported in one tap from **Display › Export Adrenotools Driver (.zip)**. Adds live **AMD FSR1 RCAS** sharpening to emulators supporting Custom GPU Drivers (Eden, Citron, Dolphin, ARMSX2, PPSSPP, Vita3K, Fractal) on Android 15 **without root**.
+- **Vulkan Layer (`libVkLayer_odinhub.so` + `VK_LAYER_ODIN_graphics.json`):** runs **ZeroFG v1.3 (2×/3×/4×) + FSR1 RCAS** at `vkQueuePresentKHR` *above* `VkSwapchainKHR` — usable in **Wine/Winlator/GameNative** (`implicit_layer.d`) and in **debuggable Android apps** (`gpu_debug_layers`). On Android, `libvulkan.so` owns `VkSwapchainKHR` above the HAL driver, so ZeroFG frame insertion requires a Vulkan Layer rather than an Adrenotools HAL driver.
 
 See the full trilingual guide (EN / PT-BR / ES) in [`docs/ZEROFG_FSR_DRIVER.md`](./docs/ZEROFG_FSR_DRIVER.md).
 

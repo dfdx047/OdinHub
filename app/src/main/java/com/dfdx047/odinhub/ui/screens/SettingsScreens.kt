@@ -844,8 +844,8 @@ fun DisplayPanel(uiState: MainUiModel, viewModel: MainViewModel, theme: ConsoleT
         }
 
         ConsoleCard(
-            if (isEn) "Emulator Driver Wrapper & Real GPU Test" else "Driver para Emuladores e Teste Real na GPU",
-            if (isEn) "Install in Dolphin / Eden / ARMSX2 / PPSSPP / Winlator without root" else "Instale no Dolphin / Eden / ARMSX2 / PPSSPP / Winlator sem root",
+            if (isEn) "Adrenotools HAL Wrapper (FSR1) & Real GPU Test" else "Driver Adrenotools (FSR1) e Teste Real na GPU",
+            if (isEn) "Android Vulkan HAL (HMI) wrapper for emulators (FSR1 RCAS). ZeroFG 2×/3×/4× requires Vulkan Layer (Wine/Winlator or debuggable apps)." else "Wrapper Android Vulkan HAL (HMI) para emuladores (FSR1 RCAS). ZeroFG 2×/3×/4× exige Vulkan Layer (Wine/Winlator ou apps debuggable).",
             theme,
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

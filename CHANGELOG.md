@@ -6,6 +6,34 @@ Cada versão aparece em inglês, português e espanhol (`v0.16+`). O `scripts/re
 
 Cada versión aparece en inglés, portugués y español (`v0.16+`). `scripts/release.sh` publica la sección de la versión lanzada como notas del release en GitHub.
 
+## v0.16.1 — Fixed Adrenotools Android HAL (`HMI`) Driver Wrapper
+
+> Fixes the Adrenotools driver wrapper (`OdinHub-v0.16.1-FSR-Adrenotools-Driver.zip`) so emulators actually load it on Android.
+
+### English
+
+- **Fixed Adrenotools custom driver loading (`HMI` Android HAL ABI):** In `v0.16`, `libvulkan_odinhub.so` only exported desktop ICD entry points (`vk_icdGetInstanceProcAddr`) instead of Android's `hwvulkan_module_t HMI` HAL struct (248 bytes), causing every Android emulator using `libadrenotools` to fail to load it. `libvulkan_odinhub.so` now exports the exact Android `HMI` HAL module, opens the underlying `/vendor/lib64/hw/vulkan.adreno.so` via `HMI`, uses handle-keyed instance/device dispatch (safe when `libvulkan.so` overwrites dispatch pointers), and hooks `vkCreateImage` (`VkNativeBufferANDROID`) + `vkQueueSignalReleaseImageANDROID` to run **AMD FSR1 RCAS** sharpening live on every frame.
+- **Updated `meta.json` (`minApi: 28`, `Vulkan 1.4.0`):** Matches standard Adrenotools Turnip driver metadata.
+- **Clear technical boundary (ZeroFG vs FSR1 RCAS):**
+  - **`OdinHub-v0.16.1-FSR-Adrenotools-Driver.zip` (Android HAL `HMI` wrapper):** works in emulators supporting Custom GPU Drivers (Eden, Citron, Dolphin, ARMSX2, PPSSPP, Vita3K, Fractal) without root for **AMD FSR1 RCAS** sharpening. Because Android's `/system/lib64/libvulkan.so` owns `VkSwapchainKHR` *above* the HAL driver, a HAL wrapper cannot insert extra ZeroFG 2×/3×/4× frames into SurfaceFlinger.
+  - **`libVkLayer_odinhub.so` + `VK_LAYER_ODIN_graphics.json` (Vulkan Layer):** runs **ZeroFG v1.3 (2×/3×/4×) + FSR1 RCAS** at `vkQueuePresentKHR` *above* the swapchain — usable in **Wine/Winlator/GameNative** (`implicit_layer.d`) and in **debuggable Android apps** (`gpu_debug_layers`). On stock Android 15 (`ro.debuggable=0`), `libvulkan.so` restricts layers to debuggable apps only.
+
+### Português (Brasil)
+
+- **Corrigido carregamento do driver Adrenotools (ABI `HMI` Android HAL):** Na `v0.16`, a `libvulkan_odinhub.so` exportava apenas símbolos ICD de desktop (`vk_icdGetInstanceProcAddr`) em vez da struct Android `hwvulkan_module_t HMI` (248 bytes), fazendo com que os emuladores usando `libadrenotools` não conseguissem carregar o driver. Agora a `libvulkan_odinhub.so` exporta o módulo Android `HMI` exato, abre o `/vendor/lib64/hw/vulkan.adreno.so` subjacente via `HMI`, usa dispatch indexado por handle (seguro quando a `libvulkan.so` sobrescreve os ponteiros de dispatch) e intercepta `vkCreateImage` (`VkNativeBufferANDROID`) + `vkQueueSignalReleaseImageANDROID` para rodar **AMD FSR1 RCAS** ao vivo em cada quadro.
+- **`meta.json` atualizado (`minApi: 28`, `Vulkan 1.4.0`):** Compatível com o padrão dos drivers Turnip Adrenotools.
+- **Limite técnico honesto (ZeroFG vs FSR1 RCAS):**
+  - **`OdinHub-v0.16.1-FSR-Adrenotools-Driver.zip` (wrapper HAL `HMI`):** funciona em emuladores com suporte a Custom GPU Driver (Eden, Citron, Dolphin, ARMSX2, PPSSPP, Vita3K, Fractal) sem root para nitidez **AMD FSR1 RCAS**. Como a `/system/lib64/libvulkan.so` do Android controla o `VkSwapchainKHR` *acima* do driver HAL, um driver Adrenotools não consegue injetar quadros extras de ZeroFG 2×/3×/4× no SurfaceFlinger.
+  - **`libVkLayer_odinhub.so` + `VK_LAYER_ODIN_graphics.json` (Camada Vulkan):** roda **ZeroFG v1.3 (2×/3×/4×) + FSR1 RCAS** no `vkQueuePresentKHR` *acima* do swapchain — funciona em **Wine/Winlator/GameNative** (`implicit_layer.d`) e em **apps Android debuggable** (`gpu_debug_layers`). No Android 15 de fábrica (`ro.debuggable=0`), a `libvulkan.so` bloqueia camadas em apps release da Play Store.
+
+### Español
+
+- **Corregida la carga del driver Adrenotools (ABI `HMI` Android HAL):** En `v0.16`, `libvulkan_odinhub.so` solo exportaba símbolos ICD de escritorio (`vk_icdGetInstanceProcAddr`) en lugar de la estructura Android `hwvulkan_module_t HMI` (248 bytes), impidiendo que los emuladores con `libadrenotools` lo cargaran. Ahora exporta el módulo Android `HMI` exacto, abre `/vendor/lib64/hw/vulkan.adreno.so` mediante `HMI`, usa dispatch por handle e intercepta `vkCreateImage` (`VkNativeBufferANDROID`) + `vkQueueSignalReleaseImageANDROID` para ejecutar **AMD FSR1 RCAS** en vivo en cada fotograma.
+- **`meta.json` actualizado (`minApi: 28`, `Vulkan 1.4.0`):** Compatible con el formato estándar de drivers Turnip Adrenotools.
+- **Límite técnico claro (ZeroFG vs FSR1 RCAS):**
+  - **`OdinHub-v0.16.1-FSR-Adrenotools-Driver.zip` (wrapper HAL `HMI`):** funciona en emuladores con soporte de Custom GPU Driver (Eden, Citron, Dolphin, ARMSX2, PPSSPP, Vita3K, Fractal) sin root para nitidez **AMD FSR1 RCAS**. Como `/system/lib64/libvulkan.so` gestiona `VkSwapchainKHR` *por encima* del driver HAL, un wrapper Adrenotools no puede insertar fotogramas extra de ZeroFG 2×/3×/4× en SurfaceFlinger.
+  - **`libVkLayer_odinhub.so` + `VK_LAYER_ODIN_graphics.json` (Capa Vulkan):** ejecuta **ZeroFG v1.3 (2×/3×/4×) + FSR1 RCAS** en `vkQueuePresentKHR` *por encima* del swapchain — funciona en **Wine/Winlator/GameNative** (`implicit_layer.d`) y en **apps Android debuggable** (`gpu_debug_layers`).
+
 ## v0.16 — ZeroFG v1.3, AMD FSR1 RCAS, HUD SoC Temp Fix & Hide Sidebar Handle
 
 > Real Vulkan graphics engine built in (**ZeroFG v1.3** frame generation + **AMD FSR1 RCAS** sharpening), **Adrenotools custom driver wrapper** included in the release assets, fixed **SoC temperature** readings in the Performance HUD, **Hexagon NPU/CDSP hardware diagnostics**, and the new **Hide sidebar handle** option (PR #2 by **@SullyvanMoura**).
