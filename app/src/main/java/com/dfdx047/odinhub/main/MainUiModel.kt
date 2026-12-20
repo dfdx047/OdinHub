@@ -83,6 +83,7 @@ data class MainUiModel(
     val isDllImported: Boolean = false,
 
     val overlayEnabled: Boolean = false,
+    val hideSidebarHandle: Boolean = false,
     val overlayHandleOpacity: Float = 0.5f,
     val overlayHandleWidth: Int = 22,
 

@@ -78,6 +78,11 @@ class GamingOverlayService : Service() {
                 overlay?.setHandleVisible(active)
             }
         }
+        scope.launch {
+            prefs.hideSidebarHandleFlow.collect { hidden ->
+                overlay?.setHandleHidden(hidden)
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

@@ -60,18 +60,18 @@ class QuickAccessOverlay(
 
     /** Posição vertical do puxador antes de expandir (o painel expandido usa y = 0). */
     private var collapsedY = 0
+    private var handleHidden = prefs.hideSidebarHandle
 
     /**
-     * Atalho / gesto "abrir overlay". Só abre se o puxador estiver visível (dentro de um jogo):
-     * antes, carregar no atalho no launcher marcava o painel como aberto sem nada aparecer, e ele
-     * surgia expandido -- e com o foco do comando -- por cima do jogo seguinte.
+     * Atalho / gesto "abrir overlay". Só abre dentro de um app válido em primeiro plano; o
+     * puxador pode estar oculto por preferência.
      */
     fun toggle() {
         main.post {
             if (expandedFlow.value) {
-                setExpanded(false)
-            } else if (host?.composeView?.visibility == View.VISIBLE) {
-                setExpanded(true)
+                setExpandedNow(false)
+            } else if (OverlayVisibilityPolicy.canOpen(foregroundTracker.isGameForeground.value)) {
+                setExpandedNow(true)
             } else {
                 // A barra só existe dentro de jogos/apps: no ecrã inicial o gesto parecia avariado.
                 android.widget.Toast.makeText(
@@ -88,6 +88,7 @@ class QuickAccessOverlay(
             if (host != null || !Settings.canDrawOverlays(context)) return@post
             val wm = windowManager ?: return@post
             val newHost = OverlayViewHost(context)
+            handleHidden = prefs.hideSidebarHandle
             val lp = newParams(expanded = false)
 
             // Só com o motor gráfico: era I/O de disco a cada recomposição do overlay, à toa.
@@ -123,8 +124,8 @@ class QuickAccessOverlay(
                     overrideRepository = overrideRepository,
                     currentPackage = currentPackage,
                     overridesByPackage = overridesByPackage,
-                    onExpand = { setExpanded(true) },
-                    onClose = { setExpanded(false) }
+                    onExpand = { setExpandedNow(true) },
+                    onClose = { setExpandedNow(false) }
                 )
             }
 
@@ -136,7 +137,7 @@ class QuickAccessOverlay(
                 val closeKey = keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_BUTTON_B ||
                     keyCode == KeyEvent.KEYCODE_ESCAPE
                 if (expandedFlow.value && closeKey) {
-                    if (event.action == KeyEvent.ACTION_UP) setExpanded(false)
+                    if (event.action == KeyEvent.ACTION_UP) setExpandedNow(false)
                     true
                 } else {
                     false
@@ -157,10 +158,10 @@ class QuickAccessOverlay(
                             currentParams.y = initialY + dy.toInt()
                             wm.updateViewLayout(newHost.composeView, currentParams)
                         }
-                        if (dx > 40 && !isDragging) setExpanded(true)
+                        if (dx > 40 && !isDragging) setExpandedNow(true)
                         true
                     }
-                    MotionEvent.ACTION_UP -> { val dx = initialTouchX - event.rawX; if (!isDragging && abs(dx) < 20) setExpanded(true); true }
+                    MotionEvent.ACTION_UP -> { val dx = initialTouchX - event.rawX; if (!isDragging && abs(dx) < 20) setExpandedNow(true); true }
                     else -> false
                 }
             }
@@ -170,8 +171,7 @@ class QuickAccessOverlay(
             // emissão do tracker -- se a emissão chegasse primeiro, `host` ainda era null, o
             // pedido para esconder perdia-se, e a barrinha nascia visível na home (o sintoma
             // relatado).
-            newHost.composeView.visibility =
-                if (foregroundTracker.isGameForeground.value) View.VISIBLE else View.GONE
+            newHost.composeView.visibility = if (foregroundTracker.isGameForeground.value && !handleHidden) View.VISIBLE else View.GONE
 
             try {
                 wm.addView(newHost.composeView, lp)
@@ -191,8 +191,19 @@ class QuickAccessOverlay(
      */
     fun setHandleVisible(visible: Boolean) {
         main.post {
-            if (expandedFlow.value && (!visible || host?.composeView?.visibility != View.VISIBLE)) setExpanded(false)
-            host?.composeView?.visibility = if (visible) View.VISIBLE else View.GONE
+            val foreground = foregroundTracker.isGameForeground.value
+            if (expandedFlow.value) {
+                if (!foreground) setExpandedNow(false)
+            } else {
+                applyCollapsedVisibility(foreground)
+            }
+        }
+    }
+
+    fun setHandleHidden(hidden: Boolean) {
+        main.post {
+            handleHidden = hidden
+            if (!expandedFlow.value) applyCollapsedVisibility(foregroundTracker.isGameForeground.value)
         }
     }
 
@@ -205,17 +216,35 @@ class QuickAccessOverlay(
         }
     }
 
-    private fun setExpanded(expanded: Boolean) {
-        main.post {
-            val lp = params ?: return@post
-            if (expanded && !expandedFlow.value) collapsedY = lp.y
-            expandedFlow.value = expanded
-            applyGeometry(lp, expanded)
+    private fun setExpandedNow(expanded: Boolean) {
+        val lp = params ?: return
+        val view = host?.composeView ?: return
+        if (expanded && !foregroundTracker.isGameForeground.value) return
+        if (expanded && !expandedFlow.value) collapsedY = lp.y
+        expandedFlow.value = expanded
+        applyGeometry(lp, expanded)
             // A posição arrastada do puxador voltava sempre ao centro depois de abrir/fechar.
-            if (!expanded) lp.y = collapsedY
-            runCatching { windowManager?.updateViewLayout(host?.composeView, lp) }
-            if (expanded) host?.composeView?.requestFocus()
+        if (!expanded) lp.y = collapsedY
+        if (!expanded) {
+            view.clearFocus()
+            applyCollapsedVisibility(foregroundTracker.isGameForeground.value)
+        } else {
+            view.visibility = View.VISIBLE
+            runCatching { windowManager?.updateViewLayout(view, lp) }
+            view.requestFocus()
         }
+    }
+
+    private fun applyCollapsedVisibility(foreground: Boolean) {
+        val lp = params ?: return
+        val view = host?.composeView ?: return
+        val visible = OverlayVisibilityPolicy.showHandle(foreground, handleHidden)
+        lp.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            (if (visible) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+        view.visibility = if (visible) View.VISIBLE else View.GONE
+        runCatching { windowManager?.updateViewLayout(view, lp) }
     }
 
     private fun newParams(expanded: Boolean): WindowManager.LayoutParams {
@@ -224,7 +253,7 @@ class QuickAccessOverlay(
             (widthDp * density).toInt(),
             if (expanded) WindowManager.LayoutParams.MATCH_PARENT else (70 * density).toInt(),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
-            if (expanded) WindowManager.LayoutParams.FLAG_DIM_BEHIND or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            if (expanded) WindowManager.LayoutParams.FLAG_DIM_BEHIND or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or if (handleHidden) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0,
             PixelFormat.TRANSLUCENT
         ).also { applyGeometry(it, expanded) }
     }
@@ -244,7 +273,7 @@ class QuickAccessOverlay(
             lp.height = WindowManager.LayoutParams.MATCH_PARENT
             lp.x = 0; lp.y = 0
         } else {
-            lp.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            lp.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or if (handleHidden) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0
             lp.dimAmount = 0f
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) lp.blurBehindRadius = 0
             lp.gravity = Gravity.END or Gravity.CENTER_VERTICAL
