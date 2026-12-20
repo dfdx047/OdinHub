@@ -222,6 +222,17 @@ Qual app está em primeiro plano é uma informação *momentânea*, então fica 
 
 Toda chamada root é bloqueante. Qualquer coisa disparada pelo usuário (arrastar um slider, um interruptor, uma troca de app) tem de ir para `Dispatchers.IO`, e os controles contínuos devem ter debounce com um job cancelável. Uma chamada root bloqueante na thread principal basta para travar o app na abertura ou deixar um slider inutilizável.
 
+## ZeroFG v1.3, AMD FSR1 RCAS e Driver Wrapper Adrenotools
+
+A partir da **v0.16**, o Odin Hub traz um motor gráfico Vulkan real embutido:
+
+- **ZeroFG v1.3** (Apache-2.0): geração de quadros por fluxo óptico (2× / 3× / 4×) com frame pacing ajustável — sem precisar de `Lossless.dll` externa.
+- **AMD FidelityFX FSR1 RCAS** (MIT): nitidez adaptativa ao contraste via Vulkan Compute com ajuste ao vivo.
+- **Diagnóstico de NPU Hexagon / CDSP:** verifica em tempo real se a CDSP está desbloqueada ou bloqueada pelo DTBO do firmware e faz fallback automático para GPU Adreno.
+- **Driver Wrapper Adrenotools (`OdinHub-v0.16-ZeroFG-FSR-Driver.zip`):** disponível nas [Releases](https://github.com/dfdx047/OdinHub/releases) ou exportável em um toque em **Display › Exportar Driver Adrenotools (.zip)**, permitindo usar ZeroFG + FSR1 RCAS em emuladores com suporte a Custom GPU Driver (Eden, Citron, Dolphin, ARMSX2, PPSSPP, Vita3K, Winlator) no Android 15 **sem root**.
+
+Veja o guia completo em 3 idiomas (EN / PT-BR / ES) em [`docs/ZEROFG_FSR_DRIVER.md`](./docs/ZEROFG_FSR_DRIVER.md).
+
 ## Créditos
 
 O Odin Hub é um derivado muito retrabalhado de projetos open source já existentes, e se apoia neles:
@@ -229,6 +240,8 @@ O Odin Hub é um derivado muito retrabalhado de projetos open source já existen
 - **[OdinTools](https://github.com/langerhans/OdinTools)**, de Maximilian Keller (langerhans): a base original de onde este projeto foi bifurcado, com a estrutura das regras por app e dos atalhos rápidos.
 - **[P.U.L.S.E.](https://github.com/keiretrogaming/pulse)**, de keiretrogaming: a técnica do `PServerBinder` e o conceito de AutoTDP em ciclo fechado, que tornam possível o controle profundo do hardware sem o root tradicional.
 - **[ClusterTune](https://github.com/AurelioB/ClusterTune)**, de AurelioB: o pioneiro da abordagem do PServer com o sysfs.
+- **[ZeroFG](https://github.com/ZeroFGLabs/ZeroFG)** (Apache-2.0): motor open-source de geração de quadros Vulkan integrado na v0.16.
+- **[AMD FidelityFX FSR](https://gpuopen.com/amd-fsr-sdk/)** (MIT): algoritmo de nitidez adaptativa RCAS.
 
 ## Licença
 

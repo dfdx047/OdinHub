@@ -132,6 +132,11 @@ internal fun HudOverlayControls(theme: ConsoleTheme, isEn: Boolean, prefs: Share
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             HudLayout.entries.forEach { l -> HudChip(l.label(isEn), cfg.layout == l, theme, Modifier.weight(1f)) { update { it.copy(layout = l) } } }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            com.dfdx047.odinhub.models.HudTempMode.entries.forEach { tm ->
+                HudChip(tm.label(isEn), cfg.tempMode == tm, theme, Modifier.weight(1f)) { update { it.copy(tempMode = tm) } }
+            }
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             HudStyle.entries.forEach { s -> HudChip(s.label(isEn), cfg.style == s, theme) { update { it.copy(style = s) } } }
         }

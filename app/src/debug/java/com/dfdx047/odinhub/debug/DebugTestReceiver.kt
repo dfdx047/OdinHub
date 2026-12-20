@@ -38,6 +38,8 @@ class DebugTestReceiver : BroadcastReceiver() {
     @Inject lateinit var executor: com.dfdx047.odinhub.tools.ShellExecutor
     @Inject lateinit var overrides: com.dfdx047.odinhub.data.AppOverrideRepository
     @Inject lateinit var fanCurve: com.dfdx047.odinhub.tools.hardware.FanCurveController
+    @Inject lateinit var graphicsEngine: com.dfdx047.odinhub.tools.hardware.GraphicsEngineManager
+    @Inject lateinit var hudSampler: com.dfdx047.odinhub.tools.hardware.HudSampler
 
     override fun onReceive(context: Context, intent: Intent) {
         val op = intent.getStringExtra("op") ?: return
@@ -174,6 +176,52 @@ class DebugTestReceiver : BroadcastReceiver() {
                         Log.i(TAG, "probe ls /data/adb=" + executor.executeAsRoot("ls /data/adb").let { it.getOrNull() ?: it.exceptionOrNull() })
                         val vk = executor.executeAsRoot("cmd gpu vkjson").getOrNull().orEmpty()
                         Log.i(TAG, "probe vkjson len=${vk.length} api=" + Regex("\"apiVersion\"\\s*:\\s*(\\d+)").find(vk)?.groupValues?.get(1))
+                    }
+                    "gfxselftest" -> {
+                        val r = graphicsEngine.runRealGpuSelfTest()
+                        Log.i(TAG, "gfxselftest passed=${r.passed} gpu=${r.gpuName} vk=${r.vkApi} zfg=${r.zeroFgPassed}(${r.zeroFgMs}ms, ${r.zeroFgCentroid}) rcas=${r.rcasPassed}(${r.rcasMs}ms, ${r.rcasEdgeContrast}) err=${r.error}")
+                        runCatching {
+                            java.io.File(context.getExternalFilesDir(null) ?: context.filesDir, "gpu_selftest.txt").writeText(r.raw)
+                        }
+                    }
+                    "npuprobe" -> {
+                        val p = graphicsEngine.probeNpu()
+                        Log.i(TAG, "npuprobe dt=${p.dtCdspStatus} running=${p.cdspRemoteprocRunning} unlocked=${p.npuUnlocked} fsr4Ready=${p.fsr4NpuReady} backend=${p.activeUpscalerBackend}")
+                        runCatching {
+                            java.io.File(context.getExternalFilesDir(null) ?: context.filesDir, "npu_probe.txt").writeText(p.raw)
+                        }
+                    }
+                    "exportdriver" -> {
+                        val res = graphicsEngine.exportAdrenotoolsDriverZip()
+                        Log.i(TAG, "exportdriver result=" + res.fold({ "${it.absolutePath} (${it.length()} bytes)" }, { "ERR: ${it.message}" }))
+                    }
+                    "hudtemp" -> {
+                        val report = hudSampler.thermalReport()
+                        Log.i(TAG, "hudtemp cpuPkg=${hudSampler.cpuPackageTempC()} cpuHot=${hudSampler.cpuTempC()} gpuPkg=${hudSampler.gpuPackageTempC()} gpuHot=${hudSampler.gpuTempC()}")
+                        runCatching {
+                            java.io.File(context.getExternalFilesDir(null) ?: context.filesDir, "hud_thermal_report.txt").writeText(report)
+                        }
+                    }
+                    "gfxenable" -> {
+                        val pkg = intent.getStringExtra("pkg") ?: context.packageName
+                        val mult = intent.getStringExtra("mult") ?: "2x"
+                        val fsr = intent.getBooleanExtra("fsr", true)
+                        graphicsEngine.writeConfigFiles(
+                            graphicsEngine.formatConfigIni(
+                                zeroFgEnabled = true,
+                                zeroFgMultiplier = mult,
+                                zeroFgPacing = true,
+                                fsrEnabled = fsr,
+                                fsrMode = "Balanced",
+                                fsrSharpness = 0.75f,
+                            )
+                        )
+                        val ok = graphicsEngine.enableDebugLayerForApp(pkg)
+                        Log.i(TAG, "gfxenable pkg=$pkg mult=$mult fsr=$fsr ok=$ok")
+                    }
+                    "gfxdisable" -> {
+                        graphicsEngine.disableDebugLayer()
+                        Log.i(TAG, "gfxdisable done")
                     }
                     "state" -> {
                         performanceManager.refreshCoreStates()

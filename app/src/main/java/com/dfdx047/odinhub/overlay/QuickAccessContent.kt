@@ -719,16 +719,16 @@ private fun QuickAccessPanel(
                 Slider(value = sgsrSharpness, onValueChange = { sgsrSharpness = it }, onValueChangeFinished = { persistOverride() }, valueRange = 0.0f..1.0f, colors = SliderDefaults.colors(thumbColor = theme.primary, activeTrackColor = theme.primary))
 
                 Spacer(modifier = Modifier.height(16.dp))
-                Text("LOSSLESS SCALING (LSFG)", color = theme.text.copy(alpha = 0.5f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("ZEROFG v1.3 (FRAME GEN)", color = theme.text.copy(alpha = 0.5f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
                 Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(theme.surface.copy(alpha = 0.5f)).alpha(if (isDllReady) 1f else 0.4f).padding(12.dp)) {
                     Column {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (isEn) "Enable LSFG" else "Ativar LSFG", color = theme.text, fontSize = 12.sp)
+                            Text(if (isEn) "Enable ZeroFG" else "Ativar ZeroFG", color = theme.text, fontSize = 12.sp)
                             Switch(checked = lsfgEnabled && isDllReady, enabled = isDllReady, onCheckedChange = { lsfgEnabled = it; VulkanNativeBridge.applyLsfg(it, lsfgMultiplier, lsfgPacing); persistOverride() }, colors = SwitchDefaults.colors(checkedThumbColor = theme.primary, checkedTrackColor = theme.primary.copy(alpha = 0.4f)))
                         }
                         if (!isDllReady) {
-                            Text(if (isEn) "Requires Lossless.dll in the Hub" else "Requer Lossless.dll no Hub", color = Color(0xFFFF5252), fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+                            Text(if (isEn) "Vulkan engine disabled" else "Motor Vulkan desativado", color = Color(0xFFFF5252), fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
                         } else {
                             Spacer(modifier = Modifier.height(8.dp))
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

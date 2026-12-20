@@ -212,7 +212,7 @@ fun SettingsScreen(viewModel: MainViewModel = hiltViewModel(), navigateToOverrid
     // Auto-update (pop-up de versão nova / progresso do download e da instalação).
     val updateState by viewModel.updateState.collectAsState()
     // Ao voltar à app (ex: tocando na notificação de versão nova), volta a verificar/mostrar.
-    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) viewModel.onAppResumed()
@@ -743,9 +743,6 @@ fun PerformancePanel(uiState: MainUiModel, viewModel: MainViewModel, theme: Cons
 
 @Composable
 fun DisplayPanel(uiState: MainUiModel, viewModel: MainViewModel, theme: ConsoleTheme, isEn: Boolean, playClick: () -> Unit) {
-    val haptic = LocalHapticFeedback.current
-    var expandedLsfgMult by remember { mutableStateOf(false) }
-
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // SGSR / Frame Gen escondidos enquanto não houver motor gráfico funcional dentro dos
         // jogos (FeatureFlags.GRAPHICS_ENGINE_AVAILABLE) -- eram interruptores sem efeito.
@@ -763,61 +760,134 @@ fun DisplayPanel(uiState: MainUiModel, viewModel: MainViewModel, theme: ConsoleT
             }
         }
         if (FeatureFlags.GRAPHICS_ENGINE_AVAILABLE) {
-        ConsoleSectionHeader(if (isEn) "Upscaling & Frame Generation" else "Upscaling e Geração de Quadros", theme)
+        ConsoleSectionHeader(if (isEn) "ZeroFG v1.3 & FSR1 RCAS (Vulkan)" else "ZeroFG v1.3 e FSR1 RCAS (Vulkan)", theme)
 
-        ConsoleCard("Snapdragon Super Resolution (SGSR)", if (isEn) "Global graphics upscaling" else "Upscaling gráfico global", theme) {
+        ConsoleCard(
+            if (isEn) "ZeroFG v1.3 Frame Generation" else "ZeroFG v1.3 — Geração de Quadros",
+            if (isEn) "Open-source Vulkan optical-flow frame gen (2×/3×/4×, no DLL required)" else "Geração de quadros Vulkan por fluxo óptico (2×/3×/4×, sem DLL externa)",
+            theme,
+        ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (isEn) "Enable global SGSR" else "Ativar SGSR global", color = theme.text, fontFamily = theme.fontFamily)
+                    Text(if (isEn) "Enable ZeroFG globally" else "Ativar ZeroFG globalmente", color = theme.text, fontFamily = theme.fontFamily)
+                    ConsoleToggle(checked = uiState.globalLsfgEnabled, theme = theme, onCheckedChange = { viewModel.updateGlobalLsfg(it); playClick() })
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(if (isEn) "Multiplier" else "Multiplicador", color = theme.text.copy(alpha = 0.7f), fontFamily = theme.fontFamily, fontSize = 12.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("2x", "3x", "4x").forEach { mult ->
+                        val isSel = uiState.lsfgMultiplier == mult
+                        Box(
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp))
+                                .background(if (isSel) theme.primary else theme.surface)
+                                .clickable { viewModel.updateLsfgOptions(mult, uiState.lsfgFramePacing, uiState.lsfgPerformanceMode); playClick() }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(text = mult, color = if (isSel) theme.onPrimary else theme.text, fontFamily = theme.fontFamily, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (isEn) "Frame pacing" else "Sincronia (Frame Pacing)", color = theme.text, fontFamily = theme.fontFamily)
+                    ConsoleToggle(checked = uiState.lsfgFramePacing, theme = theme, onCheckedChange = { viewModel.updateLsfgOptions(uiState.lsfgMultiplier, it, uiState.lsfgPerformanceMode); playClick() })
+                }
+            }
+        }
+
+        ConsoleCard(
+            if (isEn) "AMD FSR1 RCAS & Hexagon NPU Bridge" else "AMD FSR1 RCAS e Ponte NPU Hexagon",
+            if (isEn) "Contrast-adaptive Vulkan compute sharpening + CDSP/FSR4 status" else "Nitidez adaptativa Vulkan Compute + diagnóstico CDSP/FSR4 na NPU",
+            theme,
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (isEn) "Enable FSR1 RCAS globally" else "Ativar FSR1 RCAS globalmente", color = theme.text, fontFamily = theme.fontFamily)
                     ConsoleToggle(checked = uiState.globalSgsrEnabled, theme = theme, onCheckedChange = { viewModel.updateGlobalSgsr(it); playClick() })
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(if (isEn) "SGSR mode" else "Modo SGSR", color = theme.text.copy(alpha = 0.7f), fontFamily = theme.fontFamily, fontSize = 12.sp)
+                Text(if (isEn) "Preset" else "Predefinição", color = theme.text.copy(alpha = 0.7f), fontFamily = theme.fontFamily, fontSize = 12.sp)
                 Spacer(Modifier.height(6.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Quality", "Balanced", "Performance", "Ultra").forEach { mode ->
+                    listOf("Quality", "Balanced", "Performance").forEach { mode ->
                         val isSel = uiState.sgsrMode == mode
-                        Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(if (isSel) theme.primary else theme.surface).clickable { viewModel.updateSgsrOptions(mode, uiState.sgsrSharpness); playClick() }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp))
+                                .background(if (isSel) theme.primary else theme.surface)
+                                .clickable { viewModel.updateSgsrOptions(mode, uiState.sgsrSharpness); playClick() }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Text(text = mode, color = if (isSel) theme.onPrimary else theme.text, fontFamily = theme.fontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Text((if (isEn) "Sharpness: " else "Nitidez: ") + "%.2f".format(uiState.sgsrSharpness), color = theme.text, fontFamily = theme.fontFamily, fontSize = 12.sp)
+                Text((if (isEn) "RCAS sharpness: " else "Nitidez RCAS: ") + "%.2f".format(uiState.sgsrSharpness), color = theme.text, fontFamily = theme.fontFamily, fontSize = 12.sp)
                 Slider(value = uiState.sgsrSharpness, onValueChange = { viewModel.updateSgsrOptions(uiState.sgsrMode, it) }, valueRange = 0.0f..1.0f, colors = SliderDefaults.colors(thumbColor = theme.primary, activeTrackColor = theme.primary))
+
+                Spacer(Modifier.height(10.dp))
+                val npu = uiState.npuProbe
+                val npuSummary = if (npu.fsr4NpuReady) {
+                    if (isEn) "Hexagon NPU active (FSR4 QNN/HTP ready)" else "NPU Hexagon ativa (FSR4 QNN/HTP pronto)"
+                } else if (npu.npuUnlocked) {
+                    if (isEn) "Hexagon CDSP unlocked · Active backend: ${npu.activeUpscalerBackend} (add QNN/FSR4 context to enable NPU ML)"
+                    else "CDSP Hexagon desbloqueada · Backend ativo: ${npu.activeUpscalerBackend} (adicione QNN/contexto FSR4 para ML na NPU)"
+                } else {
+                    if (isEn) "Hexagon CDSP locked by firmware DTBO (status=${npu.dtCdspStatus}) · Active backend: ${npu.activeUpscalerBackend}"
+                    else "CDSP Hexagon bloqueada pelo firmware DTBO (status=${npu.dtCdspStatus}) · Backend ativo: ${npu.activeUpscalerBackend}"
+                }
+                Text(npuSummary, color = theme.text.copy(alpha = 0.72f), fontFamily = theme.fontFamily, fontSize = 11.sp)
             }
         }
 
-        ConsoleCard("Lossless Scaling (Global)", if (uiState.isDllImported) (if (isEn) "Lossless.dll imported" else "Lossless.dll importada") else (if (isEn) "Lossless.dll missing -- import it in System" else "Lossless.dll ausente -- importe em Sistema"), theme) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (isEn) "Enable LSFG Globally" else "Ativar LSFG Globalmente", color = theme.text, fontFamily = theme.fontFamily)
-                    ConsoleToggle(checked = uiState.globalLsfgEnabled, theme = theme, onCheckedChange = { if (uiState.isDllImported) { viewModel.updateGlobalLsfg(it); playClick() } })
+        ConsoleCard(
+            if (isEn) "Emulator Driver Wrapper & Real GPU Test" else "Driver para Emuladores e Teste Real na GPU",
+            if (isEn) "Install in Dolphin / Eden / ARMSX2 / PPSSPP / Winlator without root" else "Instale no Dolphin / Eden / ARMSX2 / PPSSPP / Winlator sem root",
+            theme,
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = { viewModel.exportAdrenotoolsDriver(); playClick() },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = theme.primary),
+                ) {
+                    Text(
+                        if (isEn) "Export Adrenotools Driver (.zip)" else "Exportar Driver Adrenotools (.zip)",
+                        color = theme.onPrimary, fontFamily = theme.fontFamily, fontWeight = FontWeight.Bold,
+                    )
                 }
-                Spacer(Modifier.height(12.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (isEn) "Multiplier" else "Multiplicador", color = theme.text, fontFamily = theme.fontFamily)
-                    Box {
-                        Text(uiState.lsfgMultiplier, color = theme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { if (uiState.globalLsfgEnabled) { expandedLsfgMult = true; playClick() } }.alpha(if(uiState.globalLsfgEnabled) 1f else 0.5f))
-                        DropdownMenu(expanded = expandedLsfgMult, onDismissRequest = { expandedLsfgMult = false }, modifier = Modifier.background(theme.surface)) {
-                            listOf("2x", "3x", "4x").forEach { mult -> DropdownMenuItem(text = { Text(mult, color = theme.text, fontFamily = theme.fontFamily) }, onClick = { viewModel.updateLsfgOptions(mult, uiState.lsfgFramePacing, uiState.lsfgPerformanceMode); expandedLsfgMult = false; playClick() }) }
-                        }
+                uiState.driverExportMessage?.let { msg ->
+                    Text(msg, color = theme.primary, fontFamily = theme.fontFamily, fontSize = 11.sp)
+                }
+
+                Button(
+                    onClick = { viewModel.runGraphicsSelfTest(); playClick() },
+                    enabled = !uiState.gpuSelfTestRunning,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = theme.surface),
+                ) {
+                    Text(
+                        if (uiState.gpuSelfTestRunning) (if (isEn) "Running on GPU..." else "Testando na GPU...")
+                        else (if (isEn) "Run Real GPU Self-Test (ZeroFG + RCAS)" else "Executar Teste Real na GPU (ZeroFG + RCAS)"),
+                        color = theme.text, fontFamily = theme.fontFamily, fontWeight = FontWeight.Bold,
+                    )
+                }
+
+                uiState.gpuSelfTestResult?.let { r ->
+                    val statusLine = if (r.passed) {
+                        "PASS · ${r.gpuName} (Vulkan ${r.vkApi})\nZeroFG v1.3: ${"%.2f".format(java.util.Locale.US, r.zeroFgMs)} ms · centroid=${r.zeroFgCentroid}\nFSR1 RCAS: ${"%.2f".format(java.util.Locale.US, r.rcasMs)} ms · edge=${r.rcasEdgeContrast}"
+                    } else {
+                        "FAIL · ${r.error ?: r.raw}"
                     }
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (isEn) "Frame pacing" else "Sincronia (Frame Pacing)", color = theme.text, fontFamily = theme.fontFamily)
-                    ConsoleToggle(checked = uiState.lsfgFramePacing, theme = theme, onCheckedChange = { viewModel.updateLsfgOptions(uiState.lsfgMultiplier, it, uiState.lsfgPerformanceMode); playClick() })
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (isEn) "LSFG performance mode" else "Modo Performance LSFG", color = theme.text, fontFamily = theme.fontFamily)
-                    ConsoleToggle(checked = uiState.lsfgPerformanceMode, theme = theme, onCheckedChange = { viewModel.updateLsfgOptions(uiState.lsfgMultiplier, uiState.lsfgFramePacing, it); playClick() })
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (isEn) "Show LSFG FPS counter" else "Exibir contador de FPS LSFG", color = theme.text, fontFamily = theme.fontFamily)
-                    ConsoleToggle(checked = uiState.showFpsOverlay, theme = theme, onCheckedChange = { viewModel.toggleFpsOverlay(it); playClick() })
+                    Text(
+                        statusLine,
+                        color = if (r.passed) Color(0xFF66BB6A) else Color(0xFFFF5252),
+                        fontFamily = theme.fontFamily,
+                        fontSize = 11.sp,
+                    )
                 }
             }
         }

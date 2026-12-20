@@ -1,0 +1,188 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#extension GL_KHR_shader_subgroup_shuffle : require
+#extension GL_KHR_shader_subgroup_vote : require
+// df: the DIS inverse search, SEVERAL PATCHES PER 64-WIDE WAVE (the mobile form). On the Adreno the 64-wide forms pay a fixed cost per
+// patch (one wave each: launch, preamble, the uniform walk), measured at about 1.3 ms of the patch search's 1.7-2.0 ms at 720p with no
+// iteration at all; here LANES lanes carry one 8 x 8 patch, so the waves are 64 / LANES times fewer for the same arithmetic. The sums
+// run inside each aligned group of LANES lanes by shuffle-xor (offsets below LANES never leave the group). The same steps and decisions
+// as df_patch_sg: inverse-compositional Gauss-Newton on mean-normalised patches, from the level's flow at the patch centre, and a patch
+// that ends worse than it started keeps its start.
+// ZFG_DF_LANES: 16 (the default: four patches per wave, each lane a 2 x 2 block) or 8 (eight patches, each lane a 4 x 2 block).
+// pc.a = (w, h, 0, 0), pc.b = (patches x, patches y, flow offset, 8), pc.c = (S, iterations, 1 for both directions in one dispatch, direction).
+// pc.p = (1: standing still is a start too, 1: last pair's answer is a start too, this level's size over the finest's, what a new start must cost at most against the level's flow).
+// Dispatch: (ceil(patches / (64 / LANES)), 1, 2); needs a subgroup that holds whole groups of LANES (64 on the devices that run it).
+#define DF_LEVEL_SIZE(T) ivec2(pc.a.x, pc.a.y)
+#include "df_common.glsl"
+layout(local_size_x = 64) in;
+
+#ifndef ZFG_DF_LANES
+#define ZFG_DF_LANES 16
+#endif
+const uint LANES = ZFG_DF_LANES;
+const int NPX = 64 / ZFG_DF_LANES;                 // pixels per lane
+const int BW = ZFG_DF_LANES == 16 ? 2 : 4;          // the lane's block: BW x 2
+const uint LX = 8u / uint(BW);                      // lanes across the patch
+
+
+vec4 sum_group(vec4 v) {
+  v += subgroupShuffleXor(v, 1u);
+  v += subgroupShuffleXor(v, 2u);
+  v += subgroupShuffleXor(v, 4u);
+  if (LANES == 16u) v += subgroupShuffleXor(v, 8u);
+  return v;
+}
+
+// The HUD rule's exclusion (ZFG_DF_HUD_RULE, 2026-12-08): the rule's cells come before the search, and a pixel the rule will hold (its
+// cell's weight, times its own agreement of A and B) is no evidence of the motion around it: a static HUD pulled the patches it touched to
+// standing still. pc.a.z = cells across | cells down << 16 (0: off, every weight 1 and the arithmetic exactly the unweighted search's),
+// pc.a.w = this level's pixel in the flow's pixels (df_common.glsl hud_hold).
+float hud_keep(bool i1b, int px, int py, float t) {
+  return 1.0 - hud_hold(i1b, px, py, t, pc.a.z, pc.a.w);
+}
+
+// A start's cost over half the patch: mean-normalised (weighted), as the check at the end of the search.
+float start_cost(bool i1b, int bx, int by, vec2 u, float T[NPX], float W[NPX]) {
+  vec4 s = vec4(0.0);
+  for (int q = 0; q < NPX; q += 2) {
+    float e = tex_bil(i1b, float(bx + q % BW) + u.x, float(by + q / BW) + u.y) - T[q];
+    s += W[q] * vec4(e, e * e, 1.0, 0.0);
+  }
+  vec4 t = sum_group(s);
+  return t.y - t.x * t.x / max(t.z, 1e-6);
+}
+
+void main() {
+  int nx = pc.b.x, ny = pc.b.y;
+  uint lane = gl_SubgroupInvocationID & (LANES - 1u);
+  int p = int(gl_WorkGroupID.x) * int(64u / LANES) + int(gl_LocalInvocationID.x / LANES);
+  bool live = p < nx * ny;   // uniform over its group; a dead group still runs the shuffles
+  int pp = live ? p : 0;
+  int i = pp % nx, j = pp / nx;
+  int w = pc.a.x, h = pc.a.y, S = pc.c.x;
+  const int P = 8;
+  int x0 = max(0, min(i * S, w - P)), y0 = max(0, min(j * S, h - P));
+  int bx = x0 + BW * int(lane % LX), by = y0 + 2 * int(lane / LX);   // the lane's block
+  bool zd = pc.c.z != 0;
+  int d = DF_DIR;
+  int fo = pc.b.z + (zd ? d * w * h : 0), pb = zd ? d * nx * ny : 0;
+  bool i0b = d != 0, i1b = !i0b;
+  float T[NPX], ax[NPX], ay[NPX], W[NPX];
+  vec4 s0 = vec4(0.0);
+  for (int q = 0; q < NPX; ++q) {
+    int px = bx + q % BW, py = by + q / BW;
+    T[q] = tex_at(i0b, px, py);
+    ax[q] = 0.5 * (tex_at(i0b, px + 1, py) - tex_at(i0b, px - 1, py));
+    ay[q] = 0.5 * (tex_at(i0b, px, py + 1) - tex_at(i0b, px, py - 1));
+    W[q] = hud_keep(i1b, px, py, T[q]);
+    s0 += W[q] * vec4(T[q], ax[q], ay[q], 1.0);
+  }
+  vec4 m = sum_group(s0);
+  const float wt = max(m.w, 1e-6);   // the patch's weight: 64 with the rule off
+  m /= wt;
+  vec4 s1 = vec4(0.0);
+  for (int q = 0; q < NPX; ++q) {
+    ax[q] -= m.y;
+    ay[q] -= m.z;
+    s1 += W[q] * vec4(ax[q] * ax[q], ax[q] * ay[q], ay[q] * ay[q], 0.0);
+  }
+  vec4 hs = sum_group(s1);
+  float det = hs.x * hs.z - hs.y * hs.y;
+  float cx = float(x0) + 3.5, cy = float(y0) + 3.5;
+  vec2 u0 = flow_bil(fo, w, h, cx, cy);
+  // RZ+ (DF_PRODUCT_OPTS bit 5, lab cam=1, 2026-11-20): the camera's shift from df_cam.comp is a start on every level; pc.c.w the coarsest
+  // level's width (0: no camera word this pair). A fast pan outruns the search's reach and RZ crossfaded A and B (Arkham 1 +1.25 dB).
+  const bool cam = (DF_PRODUCT_OPTS & 32) != 0 && pc.c.w > 0 && c_pad[0] != 0u;
+#ifndef ZFG_DF_PROP
+#define ZFG_DF_PROP 1   // 1.3 Motion R.A.N.G.E.: the neighbours' motions as starts (0 turns it off, 2-4 lab forms)
+#endif
+#ifndef ZFG_DF_PROP_R
+#define ZFG_DF_PROP_R 12.0
+#endif
+#ifndef ZFG_DF_PROP_MINREL
+#define ZFG_DF_PROP_MINREL 0.0   // the levels it runs on, by size over the finest's (1 the finest, 0.5 the next, ...)
+#endif
+#ifndef ZFG_DF_PROP_MAXREL
+#define ZFG_DF_PROP_MAXREL 2.0
+#endif
+  const bool prop = ZFG_DF_PROP > 0 && pc.p.w > 0.0 && pc.p.z >= ZFG_DF_PROP_MINREL && pc.p.z <= ZFG_DF_PROP_MAXREL;
+  if (pc.p.x != 0.0 || pc.p.y != 0.0 || cam || prop) {
+    float best = start_cost(i1b, bx, by, u0, T, W) * pc.p.w;
+    vec2 pick = u0;
+    if (cam) {
+      int k = int(~c_pad[0] & 1023u), side = 2 * DF_CAM_R + 1;
+      vec2 v = vec2(float(k % side - DF_CAM_R), float(k / side - DF_CAM_R)) * (float(w) / float(pc.c.w)) * (d == 0 ? 1.0 : -1.0);
+      float c = start_cost(i1b, bx, by, v, T, W);
+      pick = c < best ? v : pick;
+      best = c < best ? c : best;
+    }
+    if (pc.p.x != 0.0) {
+      float c = start_cost(i1b, bx, by, vec2(0.0), T, W);
+      pick = c < best ? vec2(0.0) : pick;
+      best = c < best ? c : best;
+    }
+#if ZFG_DF_PROP > 0
+    if (prop)
+    // Lab (2026-12-09, the bubble): propagation. The level's flow ZFG_DF_PROP_R (and twice that) level pixels away competes as a start:
+    // next to a character the camera follows, the field inherited from the coarse levels carries the character's motion some 32 picture
+    // pixels into the background, and a patch there (little texture of its own) cannot walk out of it; the background's own motion a few
+    // patches further out can win the start test (PatchMatch's propagation, at a reach the bubble needs). 1: the 4 axes at R; 2: also 2R; 3: 8 directions at R and 2R.
+    // 4: two starts per patch, the axis alternating with the patch's parity (i + j): half the reads, the information still crosses both axes.
+    for (int r = 1; r <= (ZFG_DF_PROP == 2 || ZFG_DF_PROP == 3 ? 2 : 1); ++r)
+      for (int k = (ZFG_DF_PROP == 4 ? 2 * ((i + j) & 1) : 0); k < (ZFG_DF_PROP == 4 ? 2 * ((i + j) & 1) + 2 : ZFG_DF_PROP == 3 ? 8 : 4); ++k) {
+        vec2 dir = vec2(k == 0 ? 1.0 : k == 1 ? -1.0 : k >= 4 ? (k % 2 == 0 ? 0.7071 : -0.7071) : 0.0,
+                        k == 2 ? 1.0 : k == 3 ? -1.0 : k >= 4 ? (k < 6 ? 0.7071 : -0.7071) : 0.0);
+        vec2 o = ZFG_DF_PROP_R * float(r) * dir;
+        vec2 v = flow_bil(fo, w, h, cx + o.x, cy + o.y);
+#ifndef ZFG_DF_PROP_BIAS
+#define ZFG_DF_PROP_BIAS 1.0   // a propagated start's cost is scaled by this before the test (below 1: easier than the 20 % other starts need)
+#endif
+#ifdef ZFG_DF_PROP_SKIP
+        // A neighbour with the patch's own start is no new start: most of a picture moves as one, so a wave whose patches all see the
+        // same motion around them skips the test (the decision is the whole subgroup's: the cost's shuffles need every lane).
+        const bool need = length(v - u0) > ZFG_DF_PROP_SKIP;
+        if (!subgroupAny(need)) continue;
+        float c = need ? ZFG_DF_PROP_BIAS * start_cost(i1b, bx, by, v, T, W) : 3.4e38;
+#else
+        float c = ZFG_DF_PROP_BIAS * start_cost(i1b, bx, by, v, T, W);
+#endif
+        pick = c < best ? v : pick;
+        best = c < best ? c : best;
+      }
+#endif
+    if (pc.p.y != 0.0) {
+      // B of the last pair is A of this one: its field, turned around, sits on this very picture; on B it is the same motion, a pair later.
+      vec2 last = textureLod(flowT1, (vec2(cx, cy) + 0.5) / vec2(w, h), 0.0).rg * pc.p.z * (d == 0 ? -1.0 : 1.0);
+      float c = start_cost(i1b, bx, by, last, T, W);
+      pick = c < best ? last : pick;
+    }
+    u0 = pick;
+  }
+  vec2 u = u0;
+  if (det > 1e-3) {
+    float ixx = hs.z / det, ixy = -hs.y / det, iyy = hs.x / det;
+    for (int it = 0; it < pc.c.y; ++it) {
+      vec4 sb = vec4(0.0);
+      for (int q = 0; q < NPX; ++q) {
+        float e = tex_bil(i1b, float(bx + q % BW) + u.x, float(by + q / BW) + u.y) - T[q];
+        sb += W[q] * vec4(ax[q] * e, ay[q] * e, 0.0, 0.0);
+      }
+      vec4 b = sum_group(sb);
+      vec2 du = vec2(ixx * b.x + ixy * b.y, ixy * b.x + iyy * b.y);
+      vec2 nu = u - du;
+      if (abs(nu.x - u0.x) > 16.0 || abs(nu.y - u0.y) > 16.0) { u = u0; break; }
+      u = nu;
+      if (dot(du, du) < 1e-4) break;
+    }
+    vec4 sd = vec4(0.0);
+    for (int q = 0; q < NPX; ++q) {
+      float fx = float(bx + q % BW), fy = float(by + q / BW);
+      float d0 = tex_bil(i1b, fx + u0.x, fy + u0.y) - T[q];
+      float d1 = tex_bil(i1b, fx + u.x, fy + u.y) - T[q];
+      sd += W[q] * vec4(d0, d0 * d0, d1, d1 * d1);
+    }
+    vec4 s = sum_group(sd);
+    if (s.w - s.z * s.z / wt > s.y - s.x * s.x / wt) u = u0;
+  }
+  if (live && lane == 0u) pflow[pb + j * nx + i] = u;
+}

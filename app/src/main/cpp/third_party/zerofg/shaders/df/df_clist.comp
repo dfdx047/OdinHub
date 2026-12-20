@@ -1,0 +1,68 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// df: the tiles the cleanup has to touch: a doubt is at most 4 pixels from what it changes, so those with a flag in their cross (D0, below). pc.a = (W, H, 0: list, 1: the dispatch's arguments, one lane).
+#include "df_common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+void main() {
+  int tw = (pc.a.x + 15) / 16, th = (pc.a.y + 15) / 16;
+  if (pc.a.z == 1) {
+    if (gl_GlobalInvocationID != uvec3(0u)) return;
+    c_args = uvec4(c_count, 1u, 1u, 0u);
+    return;
+  }
+  // The append counter is already the indirect X count.
+  // Only this invocation writes Y/Z/W; never overwrite X with a vector store.
+  if ((DF_PRODUCT_OPTS & 1) != 0 && gl_GlobalInvocationID == uvec3(0u)) {
+    c_args.y = 1u;
+    c_args.z = 1u;
+    c_args.w = 0u;
+  }
+  ivec2 q = ivec2(gl_GlobalInvocationID.xy);
+  if (q.x >= tw || q.y >= th) return;
+  // D0 (Super Zeromeia, 2026-12-09): the cross of tiles, not their 3 x 3. The cleanup changes a colour only where 25 or more of the 81
+  // pixels of its 9 x 9 window are doubtful (df_clean_t.comp, kCleanLow 0.30). A window of radius 4 in a 16 x 16 tile crosses at most one
+  // tile border per axis, so with this tile and its four side neighbours clean it reaches at most one diagonal tile and at most 4 x 4 = 16
+  // of its marks: never 25. A tile outside the cross would run the cleanup for a weight that is zero everywhere: the same picture, less work.
+  const ivec2 kCross[5] = ivec2[5](ivec2(0, 0), ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1));
+  uint any_flag = 0u;
+#ifdef ZFG_DF_CLIST_COUNT
+  // Lab CLIST_COUNT (2026-12-10): a 9 x 9 window spans exactly two 8 px blocks per axis, so its doubts are at most the sum of the 2 x 2
+  // group of block counts it lies in. The windows of this tile's pixels lie in the groups whose first block runs from the tile's first
+  // block - 1 to its last (3 x 3 groups over its 4 x 4 blocks); none reaching 25 means a weight of zero everywhere in the tile.
+  // The counts are of distinct pixels, the cleanup's window counts reads, and its reads clamp at the picture's edge (a pixel read up to
+  // five times): the sums bound the window only where the tile and its 4 px halo lie inside the picture. Elsewhere the cross alone, which
+  // also covers the next-to-last tile when the last one is 1-3 px wide (Super Zeromeia's 66 x 80 case, 2026-12-10: 27 reads of 9 marks).
+  const ivec2 lo = 16 * q;
+  if (all(greaterThanEqual(lo, ivec2(4))) && all(lessThan(lo + ivec2(19), pc.a.xy))) {
+    // The tile words carry one byte per 8 x 8 quadrant (df_final.comp). The 4 x 4 blocks from the tile's first block - 1: each 3 x 3 tile
+    // word is read once and its bytes extracted before any sum.
+    uint w[9];
+    for (int j = 0; j < 3; ++j)
+      for (int i = 0; i < 3; ++i) w[j * 3 + i] = c_words[(q.y - 1 + j) * tw + q.x - 1 + i];
+    uint n[16];
+    for (int j = 0; j < 4; ++j)
+      for (int i = 0; i < 4; ++i) {
+        const int bx = 2 * q.x - 1 + i, by = 2 * q.y - 1 + j;   // absolute 8 px block
+        const uint word = w[(by / 2 - (q.y - 1)) * 3 + (bx / 2 - (q.x - 1))];
+        n[j * 4 + i] = (word >> (8u * (uint(bx & 1) | (uint(by & 1) << 1)))) & 255u;
+      }
+    for (int gy = 0; gy < 3; ++gy)
+      for (int gx = 0; gx < 3; ++gx) {
+        const int g = gy * 4 + gx;
+        if (n[g] + n[g + 1] + n[g + 4] + n[g + 5] >= 25u) any_flag = 1u;
+      }
+    // And the cross (its five words are among the nine): a full diagonal quadrant alone reaches only 4 x 4 of a window.
+    if ((w[1] | w[3] | w[4] | w[5] | w[7]) == 0u) any_flag = 0u;
+  } else
+#endif
+  for (int k = 0; k < 5; ++k) {
+    ivec2 t = clamp(q + kCross[k], ivec2(0), ivec2(tw - 1, th - 1));
+    any_flag |= c_words[t.y * tw + t.x];
+  }
+  if (any_flag == 0u) return;
+  uint at;
+  if ((DF_PRODUCT_OPTS & 1) != 0) at = atomicAdd(c_args.x, 1u);
+  else at = atomicAdd(c_count, 1u);
+  c_words[uint(tw * th) + at] = uint(q.x) | (uint(q.y) << 16);
+}

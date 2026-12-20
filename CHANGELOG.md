@@ -1,8 +1,117 @@
 # Changelog
 
-Each version is listed in English, then in Portuguese. `scripts/release.sh` publishes the section of the version being released as the GitHub release notes.
+Each version is listed in English, Portuguese, and Spanish (`v0.16+`). `scripts/release.sh` publishes the section of the version being released as the GitHub release notes.
 
-Cada versão aparece em inglês e depois em português. O `scripts/release.sh` publica a seção da versão que está sendo lançada como notas da release no GitHub.
+Cada versão aparece em inglês, português e espanhol (`v0.16+`). O `scripts/release.sh` publica a seção da versão que está sendo lançada como notas da release no GitHub.
+
+Cada versión aparece en inglés, portugués y español (`v0.16+`). `scripts/release.sh` publica la sección de la versión lanzada como notas del release en GitHub.
+
+## v0.16 — ZeroFG v1.3, AMD FSR1 RCAS, HUD SoC Temp Fix & Hide Sidebar Handle
+
+> Real Vulkan graphics engine built in (**ZeroFG v1.3** frame generation + **AMD FSR1 RCAS** sharpening), **Adrenotools custom driver wrapper** included in the release assets, fixed **SoC temperature** readings in the Performance HUD, **Hexagon NPU/CDSP hardware diagnostics**, and the new **Hide sidebar handle** option (PR #2 by **@SullyvanMoura**).
+
+### English
+
+#### New
+
+- **ZeroFG v1.3 Frame Generation (2× / 3× / 4×):** Open-source Vulkan optical-flow frame generation (Apache-2.0) built directly into Odin Hub — no external `Lossless.dll` required. Supports 2×, 3× and 4× multiplication with configurable frame pacing, controlled live from **Display** or the in-game overlay.
+- **AMD FidelityFX FSR1 RCAS (Vulkan Compute):** Contrast-adaptive sharpening pass (`Quality` / `Balanced` / `Performance` + live sharpness slider) running in Vulkan compute on the Adreno GPU (~0.17–0.20 ms on Adreno 830).
+- **Adrenotools Custom Driver Wrapper (`OdinHub-v0.16-ZeroFG-FSR-Driver.zip`):** Packaged in this release and also exportable in one tap from **Display › Export Adrenotools Driver (.zip)**. Wraps your device's Vulkan driver (`vulkan.adreno.so` / Turnip) with ZeroFG v1.3 + FSR1 RCAS so **any emulator supporting Custom GPU Drivers works on Android 15 without root**.
+- **Hexagon NPU / FSR4 Hardware Diagnostics:** Real-time detection of Qualcomm CDSP Device Tree lock (`remoteproc-cdsp` status), FastRPC node, `libcdsprpc`, `libQnnHtpV79Skel`, and optional user QNN/FSR4 context. Reports whether the NPU is unlocked or locked by firmware DTBO and automatically falls back to `Adreno-Vulkan-FSR1-RCAS`.
+- **Real On-GPU Self-Test:** New button in **Display** that executes ZeroFG v1.3 interpolation and FSR1 RCAS directly on the device's Adreno Vulkan 1.3+ GPU, verifying interpolated motion accuracy, contrast gain, and per-frame GPU time in milliseconds.
+- **Hide sidebar handle (PR #2 by @SullyvanMoura):** New option in **System › Gaming Overlay** that hides the side handle while the overlay is closed without blocking touches or gestures; physical buttons and Home gestures still open the overlay inside games.
+- **HUD SoC Temperature Mode (`SoC / Package` vs `Peak diode`):** New selector in **Performance HUD** settings and in the overlay's **HUD** tab.
+
+#### Fixes
+
+- **Abnormal SoC temperature spikes in the HUD:** Separated Linux thermal-zone parsing (strictly millidegrees, rejecting `1..1000` sensor glitches that previously parsed as false 90–100 °C peaks) from battery decicelsius parsing. Default **SoC / Package** mode now averages the cluster subsystem sensors (`cpuss-*` / `gpuss-*`) with EMA smoothing so single-core Prime micro-bursts on the Snapdragon 8 Elite no longer cause wild +20 °C jumps in idle, while the 90 °C fan safety guard continues monitoring the real hotspot.
+- **Thermal zone re-discovery:** `HudSampler` no longer permanently caches empty/unreadable thermal zones if `PServerBinder` initializes after app startup.
+- **Build & dependencies cleanup:** Removed duplicate ExoPlayer 2.x dependency, redundant Room `annotationProcessor`, and deprecated API warnings.
+
+#### What the Driver (`OdinHub-v0.16-ZeroFG-FSR-Driver.zip`) Is For & How to Use It
+
+Android 15 user builds (`ro.debuggable=0`) block global `gpu_debug_layers` on non-debuggable apps. The **OdinHub Adrenotools Driver Wrapper** solves this **without root**: it acts as a standard custom Vulkan driver that loads the device's real Adreno driver underneath while injecting **ZeroFG v1.3** and **FSR1 RCAS** into every frame — controlled live by Odin Hub's settings and in-game overlay.
+
+1. Download `OdinHub-v0.16-ZeroFG-FSR-Driver.zip` from this release (or tap **Display › Export Adrenotools Driver (.zip)** inside Odin Hub to save it to `Download/`).
+2. In **Odin Hub › Display**, turn on **ZeroFG v1.3** (2×/3×/4×) and/or **FSR1 RCAS** (changes apply live).
+3. Install the `.zip` in each emulator:
+   - **Eden / Citron / Sudachi / Yuzu (Switch):** `Settings › GPU Driver Manager › Install` → pick `OdinHub-v0.16-ZeroFG-FSR-Driver.zip` → select it.
+   - **Dolphin (GameCube / Wii):** `Settings › Graphics Settings › Video Backend: Vulkan` → `GPU Driver › Install` → select the `.zip`.
+   - **ARMSX2 / NetherSX2 / PS2 (with Custom Driver support):** `Settings › Graphics › Renderer: Vulkan` → `Custom GPU Driver › Import` → select the `.zip`.
+   - **PPSSPP (PSP):** `Settings › Graphics › Backend: Vulkan` → `Custom GPU Driver` (on builds with Adrenotools support) → select the `.zip`.
+   - **Vita3K (PS Vita):** `Settings › GPU › Backend: Vulkan` → `Custom Driver › Add` → select the `.zip`.
+   - **Winlator / GameNative (PC / Wine containers):** Either import the `.zip` as a Custom Driver, or drop `VK_LAYER_ODIN_graphics.json` + `libVkLayer_odinhub.so` into the container's `/usr/share/vulkan/implicit_layer.d/` and set `ENABLE_ODINHUB_GFX=1`.
+   - **Debuggable Android apps / Vulkan testing:** Enable via ADB or Odin Hub (`enable_gpu_debug_layers=1`, `gpu_debug_layer_app=com.dfdx047.odinhub`, `gpu_debug_layers=VK_LAYER_ODIN_graphics`).
+
+---
+
+### Português (Brasil)
+
+#### Novidades
+
+- **ZeroFG v1.3 — Geração de Quadros (2× / 3× / 4×):** Motor open-source de geração de quadros Vulkan por fluxo óptico (Apache-2.0) embutido direto no Odin Hub — **não precisa mais de `Lossless.dll` externa**. Suporta multiplicação 2×, 3× e 4× com frame pacing ajustável, controlado ao vivo pela aba **Display** ou pelo overlay dentro do jogo.
+- **AMD FidelityFX FSR1 RCAS (Vulkan Compute):** Filtro de nitidez adaptativa ao contraste (`Quality` / `Balanced` / `Performance` + slider de nitidez ao vivo) rodando via compute shader na GPU Adreno (~0,17–0,20 ms na Adreno 830).
+- **Wrapper de Driver Adrenotools (`OdinHub-v0.16-ZeroFG-FSR-Driver.zip`):** Incluído nesta release e também exportável em um toque em **Display › Exportar Driver Adrenotools (.zip)**. Envolve o driver Vulkan do aparelho (`vulkan.adreno.so` / Turnip) com ZeroFG v1.3 + FSR1 RCAS, fazendo **qualquer emulador com suporte a Driver Customizado funcionar no Android 15 sem root**.
+- **Diagnóstico Real da NPU Hexagon / FSR4:** Verifica em tempo real se a CDSP/NPU está bloqueada no Device Tree (`remoteproc-cdsp`), nó FastRPC, `libcdsprpc`, `libQnnHtpV79Skel` e arquivos opcionais QNN/FSR4 do usuário, caindo automaticamente para `Adreno-Vulkan-FSR1-RCAS` quando a NPU está bloqueada no firmware.
+- **Teste Real na GPU (ZeroFG + RCAS):** Novo botão em **Display** que executa interpolação ZeroFG v1.3 e FSR1 RCAS diretamente na GPU Vulkan 1.3+ do aparelho, validando movimento interpolado, ganho de contraste e tempo real em milissegundos.
+- **Esconder puxador lateral (PR #2 por @SullyvanMoura):** Nova opção em **Sistema › Overlay de Jogos** para ocultar o puxador lateral enquanto o painel está fechado sem bloquear toques ou gestos; botões físicos e gestos do botão Home continuam abrindo o overlay dentro dos jogos.
+- **Modo de Temperatura do SoC no HUD (`SoC / Pacote` vs `Pico (Hotspot)`):** Novo seletor nas configurações do HUD e na aba **HUD** do overlay.
+
+#### Correções
+
+- **Temperaturas anormais do SoC no HUD:** Separada a leitura das zonas térmicas Linux (estritamente miligraus, descartando glitches `1..1000` que antes viravam picos falsos de 90–100 °C) da leitura da bateria (decigraus). O modo padrão **SoC / Pacote** usa a média dos sensores de subsistema (`cpuss-*` / `gpuss-*`) com suavização EMA, acabando com os saltos bruscos de +20 °C em idle causados por micro-picos de um núcleo Prime no Snapdragon 8 Elite. A trava de segurança de 90 °C da ventoinha continua vigiando o pico real.
+- **Re-descoberta de sensores térmicos:** O `HudSampler` não trava mais em lista vazia caso o `PServerBinder` demore a responder no boot.
+- **Limpeza de build e dependências:** Removidos ExoPlayer 2.x duplicado, `annotationProcessor` redundante do Room e avisos de APIs obsoletas.
+
+#### Para Que Serve o Driver (`OdinHub-v0.16-ZeroFG-FSR-Driver.zip`) e Como Usar em Cada Lugar
+
+No Android 15 de fábrica (`ro.debuggable=0`), o sistema bloqueia `gpu_debug_layers` globais em apps release. O **Driver Wrapper Adrenotools do Odin Hub** resolve isso **sem precisar de root**: ele funciona como um driver Vulkan customizado normal que carrega o driver real da Adreno por baixo e injeta **ZeroFG v1.3** + **FSR1 RCAS** em cada quadro — obedecendo em tempo real aos controles do Odin Hub e do overlay.
+
+1. Baixe `OdinHub-v0.16-ZeroFG-FSR-Driver.zip` nesta release (ou toque em **Display › Exportar Driver Adrenotools (.zip)** no Odin Hub para salvar em `Download/`).
+2. No **Odin Hub › Display**, ative **ZeroFG v1.3** (2×/3×/4×) e/ou **FSR1 RCAS** (as mudanças valem ao vivo).
+3. Instale o `.zip` em cada emulador:
+   - **Eden / Citron / Sudachi / Yuzu (Switch):** `Configurações › Gerenciador de Driver de GPU › Instalar` → escolha `OdinHub-v0.16-ZeroFG-FSR-Driver.zip` → selecione o driver.
+   - **Dolphin (GameCube / Wii):** `Configurações › Gráficos › Backend de Vídeo: Vulkan` → `Driver de GPU › Instalar` → selecione o `.zip`.
+   - **ARMSX2 / NetherSX2 / PS2 (com suporte a Driver Customizado):** `Configurações › Gráficos › Renderizador: Vulkan` → `Driver de GPU Customizado › Importar` → selecione o `.zip`.
+   - **PPSSPP (PSP):** `Configurações › Gráficos › Backend: Vulkan` → `Driver de GPU Customizado` (em builds com Adrenotools) → selecione o `.zip`.
+   - **Vita3K (PS Vita):** `Configurações › GPU › Backend: Vulkan` → `Driver Customizado › Adicionar` → selecione o `.zip`.
+   - **Winlator / GameNative (PC / Wine):** Importe o `.zip` como Driver Customizado, ou coloque `VK_LAYER_ODIN_graphics.json` + `libVkLayer_odinhub.so` em `/usr/share/vulkan/implicit_layer.d/` do container com `ENABLE_ODINHUB_GFX=1`.
+   - **Apps Android debuggable / testes Vulkan:** Ative via ADB ou Odin Hub (`enable_gpu_debug_layers=1`, `gpu_debug_layer_app=com.dfdx047.odinhub`, `gpu_debug_layers=VK_LAYER_ODIN_graphics`).
+
+---
+
+### Español
+
+#### Novedades
+
+- **ZeroFG v1.3 — Generación de Fotogramas (2× / 3× / 4×):** Motor open-source de generación de fotogramas Vulkan por flujo óptico (Apache-2.0) integrado directamente en Odin Hub — **sin necesidad de `Lossless.dll` externa**. Soporta multiplicación 2×, 3× y 4× con frame pacing configurable, controlado en vivo desde **Display** o desde el overlay dentro del juego.
+- **AMD FidelityFX FSR1 RCAS (Vulkan Compute):** Nitidez adaptativa al contraste (`Quality` / `Balanced` / `Performance` + deslizador de nitidez en vivo) ejecutándose en compute shaders de la GPU Adreno (~0,17–0,20 ms en Adreno 830).
+- **Wrapper de Driver Adrenotools (`OdinHub-v0.16-ZeroFG-FSR-Driver.zip`):** Incluido en este release y exportable con un toque en **Display › Export Adrenotools Driver (.zip)**. Envuelve el driver Vulkan real del dispositivo (`vulkan.adreno.so` / Turnip) con ZeroFG v1.3 + FSR1 RCAS para que **cualquier emulador con soporte de Custom GPU Drivers funcione en Android 15 sin root**.
+- **Diagnóstico Real de NPU Hexagon / FSR4:** Comprueba en tiempo real el estado del CDSP en el Device Tree (`remoteproc-cdsp`), nodo FastRPC, `libcdsprpc`, `libQnnHtpV79Skel` y contexto QNN/FSR4 opcional del usuario, cambiando automáticamente a `Adreno-Vulkan-FSR1-RCAS` si el firmware bloquea la NPU.
+- **Autotest Real en GPU (ZeroFG + RCAS):** Nuevo botón en **Display** que ejecuta ZeroFG v1.3 y FSR1 RCAS directamente en la GPU Vulkan 1.3+ del dispositivo, validando interpolación real de movimiento, ganancia de contraste y tiempo en milisegundos.
+- **Ocultar pestaña lateral (PR #2 por @SullyvanMoura):** Nueva opción en **Sistema › Overlay de Juegos** para ocultar la pestaña lateral cuando el panel está cerrado sin bloquear toques ni gestos; los botones físicos y gestos del botón Home siguen abriendo el overlay dentro de los juegos.
+- **Modo de Temperatura del SoC en el HUD (`SoC / Package` vs `Peak diode`):** Nuevo selector en los ajustes del HUD y en la pestaña **HUD** del overlay.
+
+#### Correcciones
+
+- **Picos anormales de temperatura del SoC en el HUD:** Se separó el parseo de zonas térmicas Linux (estrictamente miligrados, descartando glitches `1..1000` que antes se mostraban como falsos 90–100 °C) del de batería (decigrados). El modo por defecto **SoC / Package** promedia los sensores de subsistema (`cpuss-*` / `gpuss-*`) con suavizado EMA, eliminando los saltos bruscos de +20 °C en reposo por micro-picos de un solo núcleo Prime en Snapdragon 8 Elite, mientras la protección del ventilador a 90 °C sigue vigilando el pico real.
+- **Re-detección de sensores térmicos:** `HudSampler` ya no deja las zonas vacías permanentemente si `PServerBinder` arranca más tarde.
+- **Limpieza de compilación y dependencias:** Eliminados ExoPlayer 2.x duplicado, `annotationProcessor` redundante de Room y advertencias de APIs obsoletas.
+
+#### Para Qué Sirve el Driver (`OdinHub-v0.16-ZeroFG-FSR-Driver.zip`) y Cómo Usarlo en Cada Lugar
+
+En Android 15 de fábrica (`ro.debuggable=0`), el sistema bloquea `gpu_debug_layers` globales en apps release. El **Wrapper de Driver Adrenotools de Odin Hub** lo soluciona **sin root**: actúa como un driver Vulkan personalizado normal que carga el driver Adreno real por debajo e inyecta **ZeroFG v1.3** + **FSR1 RCAS** en cada fotograma, controlado en vivo desde Odin Hub y el overlay.
+
+1. Descarga `OdinHub-v0.16-ZeroFG-FSR-Driver.zip` desde este release (o pulsa **Display › Export Adrenotools Driver (.zip)** en Odin Hub para guardarlo en `Download/`).
+2. En **Odin Hub › Display**, activa **ZeroFG v1.3** (2×/3×/4×) y/o **FSR1 RCAS** (los cambios se aplican en vivo).
+3. Instala el `.zip` en cada emulador:
+   - **Eden / Citron / Sudachi / Yuzu (Switch):** `Ajustes › Gestor de Drivers GPU › Instalar` → elige `OdinHub-v0.16-ZeroFG-FSR-Driver.zip` → selecciónalo.
+   - **Dolphin (GameCube / Wii):** `Ajustes › Gráficos › Motor de Vídeo: Vulkan` → `Driver GPU › Instalar` → selecciona el `.zip`.
+   - **ARMSX2 / NetherSX2 / PS2 (con soporte de Custom Driver):** `Ajustes › Gráficos › Renderizador: Vulkan` → `Custom GPU Driver › Importar` → selecciona el `.zip`.
+   - **PPSSPP (PSP):** `Ajustes › Gráficos › Backend: Vulkan` → `Custom GPU Driver` (en builds con Adrenotools) → selecciona el `.zip`.
+   - **Vita3K (PS Vita):** `Ajustes › GPU › Backend: Vulkan` → `Custom Driver › Añadir` → selecciona el `.zip`.
+   - **Winlator / GameNative (PC / Wine):** Importa el `.zip` como Custom Driver, o copia `VK_LAYER_ODIN_graphics.json` + `libVkLayer_odinhub.so` a `/usr/share/vulkan/implicit_layer.d/` del contenedor con `ENABLE_ODINHUB_GFX=1`.
+   - **Apps Android debuggable / pruebas Vulkan:** Activa por ADB u Odin Hub (`enable_gpu_debug_layers=1`, `gpu_debug_layer_app=com.dfdx047.odinhub`, `gpu_debug_layers=VK_LAYER_ODIN_graphics`).
 
 ## v0.15 — Odin 2 Mini
 

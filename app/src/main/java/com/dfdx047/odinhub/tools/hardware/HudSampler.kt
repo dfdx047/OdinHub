@@ -70,9 +70,22 @@ class HudSampler @Inject constructor(
      */
     private data class Zone(val name: String, val type: String?, val role: String?, val tempPath: String, val direct: Boolean)
 
-    private val zones: List<Zone> by lazy { discoverZones() }
-    private val cpuZones: List<Zone> by lazy { zones.filter { it.role == "CPU" } }
-    private val gpuZones: List<Zone> by lazy { zones.filter { it.role == "GPU" } }
+    @Volatile private var cachedZones: List<Zone>? = null
+    @Volatile private var zonesHadMissingTypes = false
+
+    private fun currentZones(): List<Zone> {
+        val existing = cachedZones
+        if (existing != null && existing.isNotEmpty() && !(zonesHadMissingTypes && executor.outputCaptureWorks)) {
+            return existing
+        }
+        val discovered = discoverZones()
+        zonesHadMissingTypes = discovered.any { it.type == null }
+        cachedZones = discovered
+        return discovered
+    }
+
+    private fun cpuZones(): List<Zone> = currentZones().filter { it.role == "CPU" }
+    private fun gpuZones(): List<Zone> = currentZones().filter { it.role == "GPU" }
     private val policyCurNodes: List<String> by lazy {
         File(CPUFREQ).listFiles()?.filter { it.name.startsWith("policy") }
             ?.sortedBy { readLong("${it.absolutePath}/cpuinfo_max_freq") ?: 0L }
@@ -94,6 +107,9 @@ class HudSampler @Inject constructor(
     private var layerCandidates: List<String> = emptyList()
     private var layerIndex = 0
     private var staleTicks = 0
+    private var smoothedCpuTemp: Float? = null
+    private var smoothedGpuTemp: Float? = null
+    private var lastTempMode: com.dfdx047.odinhub.models.HudTempMode? = null
 
     /** Liga/desliga a recolha. Chamado pelo serviço do HUD quando a configuração muda. */
     fun update(newConfig: HudConfig, visible: Boolean) {
@@ -132,6 +148,9 @@ class HudSampler @Inject constructor(
         layerCandidates = emptyList()
         layerIndex = 0
         staleTicks = 0
+        smoothedCpuTemp = null
+        smoothedGpuTemp = null
+        lastTempMode = null
     }
 
     private fun sample(cfg: HudConfig): HudSnapshot {
@@ -226,24 +245,42 @@ class HudSampler @Inject constructor(
         val charging = usbPower?.second == true ||
             (if (status != null) status == "charging" || status == "full" else api.externallyPowered == true)
 
+        if (lastTempMode != cfg.tempMode) {
+            smoothedCpuTemp = null
+            smoothedGpuTemp = null
+            lastTempMode = cfg.tempMode
+        }
+        val cpuTemp = if (cfg.has(HudMetric.CPU_TEMP)) {
+            val raw = readAggregatedTemp(cpuZones(), cfg.tempMode, "CPU")
+            val out = if (cfg.tempMode == com.dfdx047.odinhub.models.HudTempMode.PACKAGE) HudMath.smoothTemp(smoothedCpuTemp, raw) else raw
+            smoothedCpuTemp = out
+            out
+        } else null
+        val gpuTemp = if (cfg.has(HudMetric.GPU_TEMP)) {
+            val raw = readAggregatedTemp(gpuZones(), cfg.tempMode, "GPU")
+            val out = if (cfg.tempMode == com.dfdx047.odinhub.models.HudTempMode.PACKAGE) HudMath.smoothTemp(smoothedGpuTemp, raw) else raw
+            smoothedGpuTemp = out
+            out
+        } else null
+
         return HudSnapshot(
             fps = fps,
             frametimeMs = frametime,
             fpsLow = fpsLow,
             frametimeHistory = history.toList(),
             cpuUsagePercent = cpuUsage,
-            cpuTempC = if (cfg.has(HudMetric.CPU_TEMP)) maxTemp(cpuZones) else null,
+            cpuTempC = cpuTemp,
             clusterMHz = if (cfg.has(HudMetric.CPU_CLUSTERS)) policyCurNodes.map { (readLong(it) ?: 0L).toInt() / 1000 } else emptyList(),
             coreMHz = if (cfg.has(HudMetric.CPU_CORES)) (0 until coreCount).map { (readLong("/sys/devices/system/cpu/cpu$it/cpufreq/scaling_cur_freq") ?: 0L).toInt() / 1000 } else emptyList(),
             gpuLoadPercent = if (cfg.has(HudMetric.GPU_LOAD)) gpuLoad() else null,
-            gpuTempC = if (cfg.has(HudMetric.GPU_TEMP)) maxTemp(gpuZones) else null,
+            gpuTempC = gpuTemp,
             gpuMHz = if (cfg.has(HudMetric.GPU_FREQ)) gpuMHz() else null,
             ramUsedMB = ram?.first,
             ramTotalMB = ram?.second,
             powerW = power,
             charging = charging,
             batteryPercent = if (cfg.has(HudMetric.BATTERY)) readLong("$battery/capacity")?.toInt() ?: api.percent else null,
-            batteryTempC = if (cfg.has(HudMetric.BATTERY_TEMP)) HudMath.parseTempC(readText("$battery/temp")) ?: api.tempC else null,
+            batteryTempC = if (cfg.has(HudMetric.BATTERY_TEMP)) HudMath.parseBatteryTempC(readText("$battery/temp")) ?: api.tempC else null,
             tdpTargetW = if (cfg.has(HudMetric.TDP)) performanceManager.autoTdpStatus.value.takeIf { it.active }?.targetWatts else null,
             profileName = if (cfg.has(HudMetric.PROFILE)) currentProfile().first else null,
             profileFromGame = cfg.has(HudMetric.PROFILE) && currentProfile().second,
@@ -287,20 +324,35 @@ class HudSampler @Inject constructor(
         }
     }
 
-    /** Temperatura máxima das zonas da CPU / GPU (também usada pela curva da ventoinha). */
-    fun cpuTempC(): Float? = maxTemp(cpuZones)
-    fun gpuTempC(): Float? = maxTemp(gpuZones)
+    /** Temperatura máxima das zonas da CPU / GPU (usada pela curva de segurança da ventoinha). */
+    fun cpuTempC(): Float? = readAggregatedTemp(cpuZones(), com.dfdx047.odinhub.models.HudTempMode.HOTSPOT, "CPU")
+    fun gpuTempC(): Float? = readAggregatedTemp(gpuZones(), com.dfdx047.odinhub.models.HudTempMode.HOTSPOT, "GPU")
 
-    private fun maxTemp(list: List<Zone>): Float? {
-        if (list.isEmpty()) return null
-        val values = list.filter { it.direct }.mapNotNull { HudMath.parseTempC(readText(it.tempPath)) }.toMutableList()
+    /** Temperatura de pacote (suavizada) para diagnóstico. */
+    fun cpuPackageTempC(): Float? = readAggregatedTemp(cpuZones(), com.dfdx047.odinhub.models.HudTempMode.PACKAGE, "CPU")
+    fun gpuPackageTempC(): Float? = readAggregatedTemp(gpuZones(), com.dfdx047.odinhub.models.HudTempMode.PACKAGE, "GPU")
+
+    private fun readZoneReadings(list: List<Zone>): List<Pair<String?, Float>> {
+        if (list.isEmpty()) return emptyList()
+        val out = mutableListOf<Pair<String?, Float>>()
+        for (z in list) {
+            if (z.direct) {
+                HudMath.parseThermalZoneTempC(readText(z.tempPath))?.let { out += z.type to it }
+            }
+        }
         val viaRoot = list.filterNot { it.direct }.take(MAX_ROOT_ZONES)
         if (viaRoot.isNotEmpty() && executor.outputCaptureWorks) {
-            val out = rootLines.run("grep -H . " + viaRoot.joinToString(" ") { it.tempPath })
-            values += HudMath.parseGrepH(out).values.mapNotNull { HudMath.parseTempC(it) }
+            val byPath = viaRoot.associateBy { it.tempPath }
+            val rawOut = rootLines.run("grep -H . " + viaRoot.joinToString(" ") { it.tempPath })
+            HudMath.parseGrepH(rawOut).forEach { (path, rawVal) ->
+                HudMath.parseThermalZoneTempC(rawVal)?.let { out += byPath[path]?.type to it }
+            }
         }
-        return values.filter { it in 1f..150f }.maxOrNull()
+        return out
     }
+
+    private fun readAggregatedTemp(list: List<Zone>, mode: com.dfdx047.odinhub.models.HudTempMode, role: String): Float? =
+        HudMath.aggregateTemps(readZoneReadings(list), mode, role)
 
     private fun zoneDirs(): List<String> {
         val local = File(THERMAL).list()?.filter { it.startsWith("thermal_zone") }
@@ -347,12 +399,16 @@ class HudSampler @Inject constructor(
             val direct = readText("$THERMAL/$name/temp")
             val root = rootTemps["$THERMAL/$name/temp"]
             val role = HudMath.zoneRole(type) ?: "-"
-            fun fmt(raw: String?) = raw?.let { r -> HudMath.parseTempC(r)?.let { "%.1f°C".format(java.util.Locale.US, it) } ?: "\"$r\"" } ?: "negado"
+            fun fmt(raw: String?) = raw?.let { r -> HudMath.parseThermalZoneTempC(r)?.let { "%.1f°C".format(java.util.Locale.US, it) } ?: "\"$r\"" } ?: "negado"
             sb.appendLine("$name | ${type ?: "?"}${if (directType) "" else " (tipo só por root)"} | ${fmt(direct)} | ${fmt(root)} | $role")
         }
         sb.appendLine()
-        sb.appendLine("HUD usa — CPU: ${cpuZones.joinToString { it.type ?: it.name }.ifEmpty { "nenhuma" }}")
-        sb.appendLine("HUD usa — GPU: ${gpuZones.joinToString { it.type ?: it.name }.ifEmpty { "nenhuma" }}")
+        val cpuZ = cpuZones()
+        val gpuZ = gpuZones()
+        sb.appendLine("HUD usa — CPU (${cpuZ.size}): ${cpuZ.joinToString { it.type ?: it.name }.ifEmpty { "nenhuma" }}")
+        sb.appendLine("HUD usa — GPU (${gpuZ.size}): ${gpuZ.joinToString { it.type ?: it.name }.ifEmpty { "nenhuma" }}")
+        sb.appendLine("Leitura CPU — Pacote: ${cpuPackageTempC()?.let { "%.1f°C".format(java.util.Locale.US, it) } ?: "--"} · Pico/Hotspot: ${cpuTempC()?.let { "%.1f°C".format(java.util.Locale.US, it) } ?: "--"}")
+        sb.appendLine("Leitura GPU — Pacote: ${gpuPackageTempC()?.let { "%.1f°C".format(java.util.Locale.US, it) } ?: "--"} · Pico/Hotspot: ${gpuTempC()?.let { "%.1f°C".format(java.util.Locale.US, it) } ?: "--"}")
         sb.appendLine()
         sb.appendLine("Outros nós (direto | root):")
         val others = listOf(

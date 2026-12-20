@@ -222,6 +222,17 @@ Which app is in the foreground is *momentary* information, so it lives in a `Sta
 
 Every root call is blocking. Anything triggered by user interaction — a slider drag, a toggle, an app switch — must be dispatched to `Dispatchers.IO`, and continuous controls should debounce with a cancellable job. A blocking root call on the main thread is enough to freeze the app during startup or make a slider unusable.
 
+## ZeroFG v1.3, AMD FSR1 RCAS & Custom Driver Wrapper
+
+Starting with **v0.16**, Odin Hub ships a real Vulkan graphics engine:
+
+- **ZeroFG v1.3** (Apache-2.0): optical-flow frame generation (2× / 3× / 4×) with configurable pacing — no external `Lossless.dll` required.
+- **AMD FidelityFX FSR1 RCAS** (MIT): Vulkan compute contrast-adaptive sharpening with live sharpness control.
+- **Hexagon NPU / CDSP diagnostics:** checks live whether the Qualcomm CDSP is unlocked or disabled in the firmware DTBO and automatically falls back to Adreno Vulkan compute.
+- **Adrenotools Driver Wrapper (`OdinHub-v0.16-ZeroFG-FSR-Driver.zip`):** available in the [Releases](https://github.com/dfdx047/OdinHub/releases) or exported in one tap from **Display › Export Adrenotools Driver (.zip)** so any emulator supporting Custom GPU Drivers (Eden, Citron, Dolphin, ARMSX2, PPSSPP, Vita3K, Winlator) gets ZeroFG + FSR1 RCAS on Android 15 **without root**.
+
+See the full trilingual guide (EN / PT-BR / ES) in [`docs/ZEROFG_FSR_DRIVER.md`](./docs/ZEROFG_FSR_DRIVER.md).
+
 ## Credits
 
 Odin Hub is a heavily reworked derivative of existing open-source work, and stands on it:
@@ -229,6 +240,8 @@ Odin Hub is a heavily reworked derivative of existing open-source work, and stan
 - **[OdinTools](https://github.com/langerhans/OdinTools)** by Maximilian Keller (langerhans) — the original foundation this project was forked from: app-override plumbing and quick-settings infrastructure.
 - **[P.U.L.S.E.](https://github.com/keiretrogaming/pulse)** by keiretrogaming — the `PServerBinder` technique and the closed-loop AutoTDP concept that make deep hardware control possible without a traditional root setup.
 - **[ClusterTune](https://github.com/AurelioB/ClusterTune)** by AurelioB — the original pioneer of the PServer sysfs approach.
+- **[ZeroFG](https://github.com/ZeroFGLabs/ZeroFG)** (Apache-2.0) — open-source Vulkan frame generation engine integrated in v0.16.
+- **[AMD FidelityFX FSR](https://gpuopen.com/amd-fsr-sdk/)** (MIT) — RCAS contrast-adaptive sharpening algorithm.
 
 ## License
 

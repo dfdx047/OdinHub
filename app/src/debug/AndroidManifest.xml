@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    SÓ nos builds debug: recetor para os testes no aparelho por adb. Protegido por
-    android.permission.DUMP (só o shell do adb e o sistema a têm), e só aceita ações fixas que
-    chamam a API normal do PerformanceManager, nunca comandos arbitrários. Não existe no release.
+    SÓ nos builds debug: recetor e atividade de teste funcional real no aparelho por adb.
+    Não existem nos builds release.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
@@ -14,5 +13,9 @@
                 <action android:name="com.dfdx047.odinhub.debug.TEST" />
             </intent-filter>
         </receiver>
+        <activity
+            android:name=".debug.VulkanZeroFgTestActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
     </application>
 </manifest>

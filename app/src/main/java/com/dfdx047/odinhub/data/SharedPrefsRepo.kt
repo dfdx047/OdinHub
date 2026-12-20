@@ -383,6 +383,7 @@ class SharedPrefsRepo @Inject constructor(
                 textScale = com.dfdx047.odinhub.models.HudConfig.clampScale(prefs.getFloat("hud_text_scale", d.textScale)),
                 backgroundOpacity = prefs.getFloat("hud_bg_opacity", d.backgroundOpacity),
                 style = runCatching { com.dfdx047.odinhub.models.HudStyle.valueOf(prefs.getString("hud_style", d.style.name)!!) }.getOrDefault(d.style),
+                tempMode = runCatching { com.dfdx047.odinhub.models.HudTempMode.valueOf(prefs.getString("hud_temp_mode", d.tempMode.name)!!) }.getOrDefault(d.tempMode),
             )
         }
         set(value) {
@@ -394,6 +395,7 @@ class SharedPrefsRepo @Inject constructor(
                 .putFloat("hud_text_scale", value.textScale)
                 .putFloat("hud_bg_opacity", value.backgroundOpacity)
                 .putString("hud_style", value.style.name)
+                .putString("hud_temp_mode", value.tempMode.name)
                 .apply()
             _hudConfigFlow.value = value
         }

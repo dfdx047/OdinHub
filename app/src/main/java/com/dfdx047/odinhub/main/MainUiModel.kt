@@ -81,6 +81,10 @@ data class MainUiModel(
     val reshadeProfile: String = "Native",
     val showFpsOverlay: Boolean = false,
     val isDllImported: Boolean = false,
+    val npuProbe: com.dfdx047.odinhub.tools.hardware.NpuProbeResult = com.dfdx047.odinhub.tools.hardware.NpuProbeResult(),
+    val gpuSelfTestResult: com.dfdx047.odinhub.tools.hardware.GraphicsSelfTestResult? = null,
+    val gpuSelfTestRunning: Boolean = false,
+    val driverExportMessage: String? = null,
 
     val overlayEnabled: Boolean = false,
     val hideSidebarHandle: Boolean = false,

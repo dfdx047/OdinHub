@@ -57,6 +57,7 @@ class MainViewModel @Inject constructor(
     private val thermalManager: ThermalManager,
     private val displayManager: DisplayManager,
     private val losslessManager: LosslessManager,
+    private val graphicsEngineManager: com.dfdx047.odinhub.tools.hardware.GraphicsEngineManager,
     private val soundManager: SoundManager,
     private val updateManager: com.dfdx047.odinhub.tools.UpdateManager,
     private val hudSampler: com.dfdx047.odinhub.tools.hardware.HudSampler,
@@ -228,11 +229,14 @@ class MainViewModel @Inject constructor(
             settings.applyRequiredSettings()
         }
 
-        // Motor gráfico: só quando existir (FeatureFlags) -- evita carregar a biblioteca nativa à toa.
+        // Motor gráfico Vulkan (ZeroFG v1.3 + FSR1 RCAS + diagnóstico NPU).
         if (com.dfdx047.odinhub.models.FeatureFlags.GRAPHICS_ENGINE_AVAILABLE) {
-            VulkanNativeBridge.applyLsfg(prefs.globalLsfgEnabled, prefs.lsfgMultiplier, prefs.lsfgFramePacing)
-            VulkanNativeBridge.applySgsr(prefs.globalSgsrEnabled, prefs.sgsrMode)
+            graphicsEngineManager.syncConfig()
             VulkanNativeBridge.applyReshade(prefs.reshadeProfile, prefs.saturationOverride, prefs.temperatureOverride)
+            viewModelScope.launch(Dispatchers.IO) {
+                val probe = runCatching { graphicsEngineManager.probeNpu() }.getOrDefault(com.dfdx047.odinhub.tools.hardware.NpuProbeResult())
+                _uiState.update { it.copy(npuProbe = probe) }
+            }
         }
 
         if (prefs.overlayEnabled) {
@@ -615,11 +619,58 @@ class MainViewModel @Inject constructor(
     fun updateHandleWidth(width: Int) { prefs.overlayHandleWidth = width; _uiState.update { it.copy(overlayHandleWidth = width) } }
     fun toggleFpsOverlay(enabled: Boolean) { prefs.showFpsOverlay = enabled; _uiState.update { it.copy(showFpsOverlay = enabled) } }
 
-    fun updateGlobalLsfg(enabled: Boolean) { prefs.globalLsfgEnabled = enabled; _uiState.update { it.copy(globalLsfgEnabled = enabled) }; VulkanNativeBridge.applyLsfg(enabled, prefs.lsfgMultiplier, prefs.lsfgFramePacing) }
-    fun updateLsfgOptions(multiplier: String, pacing: Boolean, perfMode: Boolean) { prefs.lsfgMultiplier = multiplier; prefs.lsfgFramePacing = pacing; prefs.lsfgPerformanceMode = perfMode; _uiState.update { it.copy(lsfgMultiplier = multiplier, lsfgFramePacing = pacing, lsfgPerformanceMode = perfMode) }; VulkanNativeBridge.applyLsfg(prefs.globalLsfgEnabled, multiplier, pacing) }
+    fun updateGlobalLsfg(enabled: Boolean) {
+        prefs.globalLsfgEnabled = enabled
+        _uiState.update { it.copy(globalLsfgEnabled = enabled) }
+        graphicsEngineManager.syncConfig(zeroFgEnabled = enabled)
+    }
 
-    fun updateGlobalSgsr(enabled: Boolean) { prefs.globalSgsrEnabled = enabled; _uiState.update { it.copy(globalSgsrEnabled = enabled) }; VulkanNativeBridge.applySgsr(enabled, prefs.sgsrMode) }
-    fun updateSgsrOptions(mode: String, sharpness: Float) { prefs.sgsrMode = mode; prefs.sgsrSharpness = sharpness; _uiState.update { it.copy(sgsrMode = mode, sgsrSharpness = sharpness) }; VulkanNativeBridge.applySgsr(prefs.globalSgsrEnabled, mode) }
+    fun updateLsfgOptions(multiplier: String, pacing: Boolean, perfMode: Boolean) {
+        prefs.lsfgMultiplier = multiplier
+        prefs.lsfgFramePacing = pacing
+        prefs.lsfgPerformanceMode = perfMode
+        _uiState.update { it.copy(lsfgMultiplier = multiplier, lsfgFramePacing = pacing, lsfgPerformanceMode = perfMode) }
+        graphicsEngineManager.syncConfig(zeroFgMultiplier = multiplier, zeroFgPacing = pacing)
+    }
+
+    fun updateGlobalSgsr(enabled: Boolean) {
+        prefs.globalSgsrEnabled = enabled
+        _uiState.update { it.copy(globalSgsrEnabled = enabled) }
+        graphicsEngineManager.syncConfig(fsrEnabled = enabled)
+    }
+
+    fun updateSgsrOptions(mode: String, sharpness: Float) {
+        prefs.sgsrMode = mode
+        prefs.sgsrSharpness = sharpness
+        _uiState.update { it.copy(sgsrMode = mode, sgsrSharpness = sharpness) }
+        graphicsEngineManager.syncConfig(fsrMode = mode, fsrSharpness = sharpness)
+    }
+
+    fun exportAdrenotoolsDriver() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val res = graphicsEngineManager.exportAdrenotoolsDriverZip()
+            val msg = res.fold(
+                onSuccess = { f ->
+                    if (prefs.isEnglish) "Exported: ${f.absolutePath}" else "Exportado: ${f.absolutePath}"
+                },
+                onFailure = { e ->
+                    if (prefs.isEnglish) "Export failed: ${e.message}" else "Falha ao exportar: ${e.message}"
+                },
+            )
+            _uiState.update { it.copy(driverExportMessage = msg) }
+        }
+    }
+
+    fun runGraphicsSelfTest() {
+        if (_uiState.value.gpuSelfTestRunning) return
+        _uiState.update { it.copy(gpuSelfTestRunning = true, gpuSelfTestResult = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching { graphicsEngineManager.runRealGpuSelfTest() }
+                .getOrElse { com.dfdx047.odinhub.tools.hardware.GraphicsSelfTestResult(passed = false, error = it.message) }
+            val probe = runCatching { graphicsEngineManager.probeNpu() }.getOrDefault(_uiState.value.npuProbe)
+            _uiState.update { it.copy(gpuSelfTestRunning = false, gpuSelfTestResult = result, npuProbe = probe) }
+        }
+    }
 
     // Os sliders de saturação/temperatura são arrastados continuamente, e cada aplicação faz
     // escritas root bloqueantes (service call SurfaceFlinger). Chamadas diretamente do `onValueChange`,

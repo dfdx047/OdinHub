@@ -124,6 +124,19 @@ fun HudSettingsCard(
             )
 
             Spacer(Modifier.height(10.dp))
+            SectionLabel(if (isEn) "SOC TEMPERATURE SENSOR" else "SENSOR DE TEMPERATURA DO SOC", theme)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                com.dfdx047.odinhub.models.HudTempMode.entries.forEach { tm ->
+                    HudChip(tm.label(isEn), config.tempMode == tm, theme, Modifier.weight(1f)) { onChange(config.copy(tempMode = tm)) }
+                }
+            }
+            Text(
+                if (isEn) "SoC / Package averages the cluster subsystem sensors (smooth, no single-core Prime spikes). Peak diode shows the hottest individual sensor."
+                else "SoC / Pacote usa a média dos sensores de subsistema (suave, sem picos isolados de 1 núcleo Prime). Pico mostra o diodo individual mais quente.",
+                color = theme.secondaryText, fontFamily = theme.fontFamily, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp),
+            )
+
+            Spacer(Modifier.height(10.dp))
             SectionLabel(if (isEn) "STYLE" else "ESTILO", theme)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 com.dfdx047.odinhub.models.HudStyle.entries.forEach { st ->

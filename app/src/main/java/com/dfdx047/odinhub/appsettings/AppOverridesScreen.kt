@@ -398,10 +398,10 @@ fun AppOverridesScreen(
             item { Text(if (isEn) "📺 DISPLAY, UPSCALING & FRAME GEN" else "📺 ECRÃ, UPSCALING & FRAME GEN", color = theme.text, fontWeight = FontWeight.Black, fontSize = 14.sp, letterSpacing = 1.sp) }
 
             item {
-                AppOverrideCard(title = "Lossless Scaling (Frame Gen)", subtitle = if (isEn) "Frame multiplication" else "Multiplicação de quadros", enabled = true, onClick = null, theme = theme) {
+                AppOverrideCard(title = "ZeroFG v1.3 (Frame Gen)", subtitle = if (isEn) "Vulkan optical-flow frame multiplication (2×/3×/4×)" else "Multiplicação de quadros Vulkan por fluxo óptico (2×/3×/4×)", enabled = true, onClick = null, theme = theme) {
                     Column(modifier = Modifier.padding(top = 8.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (isEn) "Enable LSFG for this app" else "Ativar LSFG neste App", color = theme.text)
+                            Text(if (isEn) "Enable ZeroFG for this app" else "Ativar ZeroFG neste App", color = theme.text)
                             AppOverrideToggle(checked = uiState.lsfgEnabled, accent = accentColor) { tap(); viewModel.updateLsfg(it, uiState.lsfgMultiplier, uiState.lsfgFramePacing, uiState.lsfgPerformanceMode, uiState.lsfgQuality) }
                         }
                         Spacer(modifier = Modifier.height(12.dp))

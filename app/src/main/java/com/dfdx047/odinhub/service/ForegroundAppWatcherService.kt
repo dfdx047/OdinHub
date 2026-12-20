@@ -36,6 +36,7 @@ class ForegroundAppWatcherService : AccessibilityService() {
     @Inject lateinit var performanceManager: PerformanceManager
     @Inject lateinit var thermalManager: ThermalManager
     @Inject lateinit var displayManager: DisplayManager
+    @Inject lateinit var graphicsEngineManager: com.dfdx047.odinhub.tools.hardware.GraphicsEngineManager
     @Inject lateinit var buttonActions: ButtonActionHandler
     @Inject lateinit var settingsRepo: com.dfdx047.odinhub.tools.SettingsRepo
 
@@ -256,17 +257,21 @@ class ForegroundAppWatcherService : AccessibilityService() {
         // nativo para a tecla-gatilho só quando há macro ativa.
         buttonActions.setGameMacros(override?.m1Macro, override?.m2Macro)
 
-        // 6. Gráficos, SGSR, LSFG e ReShade -- só com o motor gráfico disponível
-        // (FeatureFlags.GRAPHICS_ENGINE_AVAILABLE); sem ele não há nada a aplicar.
+        // 6. Gráficos: ZeroFG v1.3 + FSR1 RCAS sincronizados com a camada Vulkan
         if (!FeatureFlags.GRAPHICS_ENGINE_AVAILABLE) return
         val sgsr = override?.sgsrEnabled ?: prefs.globalSgsrEnabled
         val sgsrMode = override?.sgsrMode ?: prefs.sgsrMode
-        VulkanNativeBridge.applySgsr(sgsr, sgsrMode)
-
         val lsfg = override?.lsfgEnabled ?: prefs.globalLsfgEnabled
         val lsfgMult = override?.lsfgMultiplier?.let { "${it}x" } ?: prefs.lsfgMultiplier
         val lsfgPacing = override?.lsfgFramePacing ?: prefs.lsfgFramePacing
-        VulkanNativeBridge.applyLsfg(lsfg, lsfgMult, lsfgPacing)
+        graphicsEngineManager.syncConfig(
+            zeroFgEnabled = lsfg,
+            zeroFgMultiplier = lsfgMult,
+            zeroFgPacing = lsfgPacing,
+            fsrEnabled = sgsr,
+            fsrMode = sgsrMode,
+            fsrSharpness = prefs.sgsrSharpness,
+        )
 
         val reshade = override?.reshadeProfile ?: prefs.reshadeProfile
         VulkanNativeBridge.applyReshade(reshade, prefs.saturationOverride, prefs.temperatureOverride)

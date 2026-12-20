@@ -180,6 +180,56 @@ class HudFpsAndFreqTest {
         assertEquals("GPU", HudMath.zoneRole("gpuss-0-usr"))
         assertEquals("CPU", HudMath.zoneRole("cpu-1-3-usr"))
     }
+
+    @Test
+    fun `parseThermalZoneTempC descarta glitches e exige miligraus`() {
+        assertEquals(45.2f, HudMath.parseThermalZoneTempC("45200")!!, 0.01f)
+        // Glitches 1..1000 que o parseTempC antigo transformava em 95-100 C falsos
+        assertNull(HudMath.parseThermalZoneTempC("950"))
+        assertNull(HudMath.parseThermalZoneTempC("1000"))
+        assertNull(HudMath.parseThermalZoneTempC("45"))
+        assertNull(HudMath.parseThermalZoneTempC("0"))
+        assertNull(HudMath.parseThermalZoneTempC("-40960"))
+        assertNull(HudMath.parseThermalZoneTempC("150000"))
+        // Bateria (decigraus e miligraus)
+        assertEquals(22.0f, HudMath.parseBatteryTempC("220")!!, 0.01f)
+        assertEquals(34.5f, HudMath.parseBatteryTempC("345")!!, 0.01f)
+        assertEquals(22.0f, HudMath.parseBatteryTempC("22000")!!, 0.01f)
+        assertNull(HudMath.parseBatteryTempC("-40000"))
+    }
+
+    @Test
+    fun `aggregateTemps evita picos isolados de Prime no modo PACKAGE e mantem pico no HOTSPOT`() {
+        // Leituras reais do Odin 3 em idle: Prime cpu-1-0-1 deu pico de 55.7 C enquanto cpuss ficou em ~38 C
+        val odin3Readings = listOf(
+            "cpu-0-0-0" to 33.6f,
+            "cpu-0-1-0" to 35.1f,
+            "cpuss-0-0" to 35.5f,
+            "cpuss-0-1" to 35.5f,
+            "cpu-1-0-1" to 55.7f,
+            "cpuss-1-0" to 40.0f,
+            "cpuss-1-1" to 41.0f,
+        )
+        val pkg = HudMath.aggregateTemps(odin3Readings, HudTempMode.PACKAGE, "CPU")!!
+        val hot = HudMath.aggregateTemps(odin3Readings, HudTempMode.HOTSPOT, "CPU")!!
+        assertEquals(38.0f, pkg, 0.05f)
+        assertEquals(55.7f, hot, 0.05f)
+
+        // Sem cpuss: media aparada descarta 1 diodo com pico de +30 C
+        val noCpuss = listOf(
+            "cpu-0" to 40f,
+            "cpu-1" to 41f,
+            "cpu-2" to 42f,
+            "cpu-3" to 41f,
+            "cpu-prime" to 78f,
+        )
+        assertEquals(41.0f, HudMath.aggregateTemps(noCpuss, HudTempMode.PACKAGE, "CPU")!!, 0.1f)
+
+        // EMA smoothing
+        assertEquals(40f, HudMath.smoothTemp(null, 40f)!!, 0.01f)
+        assertEquals(44.5f, HudMath.smoothTemp(40f, 50f, alpha = 0.45f)!!, 0.01f)
+        assertNull(HudMath.smoothTemp(40f, null))
+    }
 }
 
 class HudPresetsTest {

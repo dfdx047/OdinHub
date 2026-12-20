@@ -24,14 +24,18 @@ val releaseStoreFile = keystoreProps.getProperty("storeFile")?.takeIf { it.isNot
 android {
     namespace = "com.dfdx047.odinhub"
     compileSdk = 35
+    ndkVersion = "28.2.13676358"
 
     defaultConfig {
         applicationId = "com.dfdx047.odinhub"
         minSdk = 33
         targetSdk = 35
-        versionCode = 21
-        versionName = "0.15"
+        versionCode = 22
+        versionName = "0.16"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     signingConfigs {
@@ -84,6 +88,9 @@ android {
 
     packaging {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+        // Necessário para que o loader Vulkan do Android (gpu_debug_layers) encontre
+        // `libVkLayer_odinhub.so` em `/data/app/.../lib/arm64/`.
+        jniLibs { useLegacyPackaging = true }
     }
 
     // Necessário pelo Robolectric (testes JVM do AppOverrideRepository com Room in-memory) --
@@ -110,20 +117,18 @@ dependencies {
     // Bundles do TOML
     implementation(libs.bundles.app)
     debugImplementation(libs.bundles.appDebug)
-    annotationProcessor(libs.bundles.appAnnotationProcessor)
     ksp(libs.bundles.appKsp)
     testImplementation(libs.bundles.appUnitTest)
     androidTestImplementation(libs.bundles.appAndroidTest)
 
-    // Dependências de Mídia e ExoPlayer (Boot Animation)
-    implementation("com.google.android.exoplayer:exoplayer:2.18.0")
+    // Dependências de Mídia e Media3 ExoPlayer (Boot Animation / Wallpaper)
     implementation("androidx.media3:media3-exoplayer:1.2.0")
     implementation("androidx.media3:media3-ui:1.2.0")
 
     // Ferramentas auxiliares
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     // ProcessLifecycleOwner: usado pelo SoundManager para saber quando a UI principal (não o
     // processo inteiro -- o overlay/serviços continuam vivos) vai para segundo plano, e assim

@@ -79,6 +79,21 @@ enum class HudPosition(val labelEn: String, val labelPt: String) {
 }
 
 /**
+ * Como a temperatura de CPU/GPU é agregada no HUD:
+ * - [PACKAGE]: temperatura representativa do pacote/clusters (`cpuss-*` na Qualcomm, ou média
+ *   filtrada sem picos isolados) com suavização EMA. Evita os saltos de +20 °C em idle causados
+ *   por micro-picos de um único diodo Prime no Snapdragon 8 Elite.
+ * - [HOTSPOT]: diodo mais quente instantâneo entre todas as zonas da CPU/GPU.
+ */
+enum class HudTempMode(val labelEn: String, val labelPt: String) {
+    PACKAGE("SoC / Package", "SoC / Pacote"),
+    HOTSPOT("Peak diode", "Pico (Hotspot)"),
+    ;
+
+    fun label(isEn: Boolean): String = if (isEn) labelEn else labelPt
+}
+
+/**
  * Configuração do HUD de desempenho (o overlay pequeno com FPS, temperaturas, frequências...).
  * Tudo é opcional: cada métrica liga/desliga individualmente.
  */
@@ -92,6 +107,7 @@ data class HudConfig(
     /** Opacidade do fundo do HUD (0..1). */
     val backgroundOpacity: Float = 0.75f,
     val style: HudStyle = HudStyle.APP,
+    val tempMode: HudTempMode = HudTempMode.PACKAGE,
 ) {
     fun has(metric: HudMetric): Boolean = metric in metrics
 
@@ -305,6 +321,62 @@ object HudMath {
     private val CPU_ZONE = Regex("^(cpu|cpuss|cpullc|mtktscpu|apc|silver|gold|prime)")
     // Adreno: gpuss-0, gpu-0-usr, gpu0, kgsl. MediaTek: mtktsgpu, gpu_.
     private val GPU_ZONE = Regex("^(gpu|gpuss|mtktsgpu|kgsl)")
+
+    /**
+     * Temperatura de um nó `/sys/class/thermal/thermal_zoneN/temp` (Linux thermal subsystem:
+     * sempre em miligraus Celsius, ex.: `45000` = 45,0 °C). Valores negativos (`-40000` = sensor
+     * desligado) ou abaixo de 5 000 (glitches `0..1000` que antes eram divididos por 10 e viravam
+     * 90–100 °C falsos) são descartados.
+     */
+    fun parseThermalZoneTempC(raw: String?): Float? {
+        val v = raw?.trim()?.toLongOrNull() ?: return null
+        if (v !in 5_000L..125_000L) return null
+        return v / 1000f
+    }
+
+    /** Temperatura de `/sys/class/power_supply/battery/temp` (decigraus, ex: 340 -> 34,0 °C, ou miligraus). */
+    fun parseBatteryTempC(raw: String?): Float? {
+        val v = raw?.trim()?.toLongOrNull() ?: return null
+        val c = when {
+            v >= 1_000L -> v / 1000f
+            v > 0L -> v / 10f
+            else -> return null
+        }
+        return c.takeIf { it in 0f..85f }
+    }
+
+    /**
+     * Agrega leituras `(type, tempC)` de CPU ou GPU segundo [mode]:
+     * - [HudTempMode.HOTSPOT]: pico máximo entre sensores válidos.
+     * - [HudTempMode.PACKAGE]: na CPU prioriza as zonas de subsistema (`cpuss-*`, ex. no 8 Elite
+     *   e 8 Gen 2) para refletir a temperatura real do pacote sem os micro-picos de +20 °C de um
+     *   diodo isolado do núcleo Prime; sem `cpuss`, faz média aparada em torno da mediana. Na GPU
+     *   faz média aparada das zonas `gpuss-*`.
+     */
+    fun aggregateTemps(readings: List<Pair<String?, Float>>, mode: HudTempMode, role: String): Float? {
+        val valid = readings.filter { it.second in 5f..125f }
+        if (valid.isEmpty()) return null
+        if (mode == HudTempMode.HOTSPOT) return valid.maxOf { it.second }
+        if (role == "CPU") {
+            val subsys = valid.filter { (type, _) ->
+                val t = type?.lowercase().orEmpty()
+                t.startsWith("cpuss") || t.startsWith("apc")
+            }
+            if (subsys.isNotEmpty()) return subsys.map { it.second }.average().toFloat()
+        }
+        val temps = valid.map { it.second }.sorted()
+        if (temps.size < 4) return temps.average().toFloat()
+        val median = temps[temps.size / 2]
+        val trimmed = temps.filter { kotlin.math.abs(it - median) <= 15f }
+        return (if (trimmed.isNotEmpty()) trimmed else temps).average().toFloat()
+    }
+
+    /** Suavização EMA simples para evitar saltos bruscos de 1 amostra no HUD. */
+    fun smoothTemp(previous: Float?, current: Float?, alpha: Float = 0.45f): Float? {
+        if (current == null) return null
+        if (previous == null) return current
+        return previous + (current - previous) * alpha
+    }
 
     fun parseTempC(raw: String?): Float? {
         val v = raw?.trim()?.toLongOrNull() ?: return null

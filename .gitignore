@@ -13,3 +13,5 @@ local.properties
 keystore.properties
 *.jks
 *.keystore
+# APKs gerados localmente
+/APK/

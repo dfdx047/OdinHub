@@ -91,8 +91,8 @@ class QuickAccessOverlay(
             handleHidden = prefs.hideSidebarHandle
             val lp = newParams(expanded = false)
 
-            // Só com o motor gráfico: era I/O de disco a cada recomposição do overlay, à toa.
-            val dllImported = com.dfdx047.odinhub.models.FeatureFlags.GRAPHICS_ENGINE_AVAILABLE && LosslessManager(context).isDllImported
+            // ZeroFG v1.3 é embutido (Apache-2.0) e não exige Lossless.dll externa.
+            val engineReady = com.dfdx047.odinhub.models.FeatureFlags.GRAPHICS_ENGINE_AVAILABLE
 
             newHost.setContent {
                 val expanded by expandedFlow.collectAsState()
@@ -100,7 +100,7 @@ class QuickAccessOverlay(
                 val appearance by prefs.appearanceVersion.collectAsState()
                 val rawTheme = remember(appearance) { AvailableThemes.getOrElse(prefs.selectedThemeIndex) { AvailableThemes[0] } }
                 val currentTheme = getResolvedTheme(rawTheme, prefs.useAmoledBlack, prefs.useGlass)
-                val isDllReady = dllImported && prefs.globalLsfgEnabled
+                val isDllReady = engineReady
 
                 // O pacote em primeiro plano e o mapa de regras vêm de StateFlows observados aqui
                 // dentro: é isto que faz esta composição re-chavear sozinha quando o utilizador
@@ -191,7 +191,7 @@ class QuickAccessOverlay(
      */
     fun setHandleVisible(visible: Boolean) {
         main.post {
-            val foreground = foregroundTracker.isGameForeground.value
+            val foreground = visible && foregroundTracker.isGameForeground.value
             if (expandedFlow.value) {
                 if (!foreground) setExpandedNow(false)
             } else {
@@ -249,11 +249,13 @@ class QuickAccessOverlay(
 
     private fun newParams(expanded: Boolean): WindowManager.LayoutParams {
         val widthDp = if (expanded) 390 else prefs.overlayHandleWidth.coerceIn(16, 36)
+        val collapsedVisible = OverlayVisibilityPolicy.showHandle(foregroundTracker.isGameForeground.value, handleHidden)
         return WindowManager.LayoutParams(
             (widthDp * density).toInt(),
             if (expanded) WindowManager.LayoutParams.MATCH_PARENT else (70 * density).toInt(),
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
-            if (expanded) WindowManager.LayoutParams.FLAG_DIM_BEHIND or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or if (handleHidden) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            if (expanded) WindowManager.LayoutParams.FLAG_DIM_BEHIND or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+            else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or if (collapsedVisible) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
             PixelFormat.TRANSLUCENT
         ).also { applyGeometry(it, expanded) }
     }
@@ -273,7 +275,8 @@ class QuickAccessOverlay(
             lp.height = WindowManager.LayoutParams.MATCH_PARENT
             lp.x = 0; lp.y = 0
         } else {
-            lp.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or if (handleHidden) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0
+            val collapsedVisible = OverlayVisibilityPolicy.showHandle(foregroundTracker.isGameForeground.value, handleHidden)
+            lp.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or if (collapsedVisible) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             lp.dimAmount = 0f
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) lp.blurBehindRadius = 0
             lp.gravity = Gravity.END or Gravity.CENTER_VERTICAL

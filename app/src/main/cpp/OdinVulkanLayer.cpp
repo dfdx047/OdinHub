@@ -1,77 +1,85 @@
-#include <vulkan/vulkan.h>
+#include "odin_gfx_config.h"
+
 #include <android/log.h>
+#include <android/native_window_jni.h>
 #include <jni.h>
-#include <cstring>
+#include <string>
 
-#define LOG_TAG "OdinHubLayer"
+#define LOG_TAG "OdinHubBridge"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
-#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
-// Variáveis de estado global (serão lidas pelos shaders do Ludashi)
-bool g_sgsrEnabled = false;
-int g_sgsrMode = 0; // 0=Quality, 1=Balanced, 2=Performance, 3=Ultra
+namespace odinhub {
+std::string ProbeNpuHardware(const std::string& app_files_dir);
+std::string RunRealGraphicsSelfTest();
+std::string RunLiveSwapchainTest(ANativeWindow* window, int num_frames);
+} // namespace odinhub
 
-bool g_lsfgEnabled = false;
-int g_lsfgMultiplier = 2;
-bool g_lsfgFramePacing = true;
-
-int g_reshadeProfileId = 0; // 0=Native, 1=Vibrant, etc.
-float g_saturation = 1.0f;
-float g_temperature = 6500.0f;
+namespace {
+odinhub::GraphicsConfig g_cfg{};
+} // namespace
 
 extern "C" {
 
-// --- PONTE DE COMUNICAÇÃO: RECEBE DADOS DO KOTLIN ---
-
 JNIEXPORT void JNICALL
 Java_com_dfdx047_odinhub_tools_hardware_VulkanNativeBridge_updateSgsrSettings(
-        JNIEnv* env, jobject thiz, jboolean enabled, jint mode) {
-    g_sgsrEnabled = enabled;
-    g_sgsrMode = mode;
-    LOGI("C++ Recebeu SGSR: Ligado=%d, Modo=%d", enabled, mode);
+        JNIEnv* /*env*/, jobject /*thiz*/, jboolean enabled, jint mode) {
+    g_cfg.fsr_enabled = enabled;
+    g_cfg.fsr_mode = mode;
+    LOGI("FSR1/RCAS updated: enabled=%d mode=%d", enabled, mode);
 }
 
 JNIEXPORT void JNICALL
 Java_com_dfdx047_odinhub_tools_hardware_VulkanNativeBridge_updateLsfgSettings(
-        JNIEnv* env, jobject thiz, jboolean enabled, jint multiplier, jboolean framePacing) {
-    g_lsfgEnabled = enabled;
-    g_lsfgMultiplier = multiplier;
-    g_lsfgFramePacing = framePacing;
-    LOGI("C++ Recebeu LSFG: Ligado=%d, Multiplicador=%dx, Pacing=%d", enabled, multiplier, framePacing);
+        JNIEnv* /*env*/, jobject /*thiz*/, jboolean enabled, jint multiplier, jboolean framePacing) {
+    g_cfg.zerofg_enabled = enabled;
+    g_cfg.zerofg_multiplier = (multiplier >= 2 && multiplier <= 4) ? multiplier : 2;
+    g_cfg.zerofg_pacing = framePacing;
+    LOGI("ZeroFG updated: enabled=%d mult=%dx pacing=%d", enabled, g_cfg.zerofg_multiplier, framePacing);
 }
 
 JNIEXPORT void JNICALL
 Java_com_dfdx047_odinhub_tools_hardware_VulkanNativeBridge_updateReshadeSettings(
-        JNIEnv* env, jobject thiz, jint profileId, jfloat saturation, jfloat temperature) {
-    g_reshadeProfileId = profileId;
-    g_saturation = saturation;
-    g_temperature = temperature;
-    LOGI("C++ Recebeu ReShade: Perfil=%d, Saturação=%.2f, Temp=%.0f", profileId, saturation, temperature);
+        JNIEnv* /*env*/, jobject /*thiz*/, jint profileId, jfloat saturation, jfloat temperature) {
+    g_cfg.reshade_profile = profileId;
+    g_cfg.saturation = saturation;
+    g_cfg.temperature = temperature;
+    LOGI("PostFX updated: profile=%d sat=%.2f temp=%.0f", profileId, saturation, temperature);
 }
 
-// --- GANCHOS VULKAN (INTERCEPTAÇÃO) ---
-
-VKAPI_ATTR VkResult VKAPI_CALL Odin_vkQueuePresentKHR(VkQueue queue, const VkPresentInfoKHR* pPresentInfo) {
-    // Aqui a mágica vai acontecer: leremos g_sgsrEnabled e aplicaremos o shader antes de despachar o frame
-    return VK_SUCCESS;
-}
-
-VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL GetDeviceProcAddr(VkDevice device, const char* pName) {
-    if (strcmp(pName, "vkQueuePresentKHR") == 0) {
-        return reinterpret_cast<PFN_vkVoidFunction>(Odin_vkQueuePresentKHR);
+JNIEXPORT jstring JNICALL
+Java_com_dfdx047_odinhub_tools_hardware_VulkanNativeBridge_nativeProbeNpuHardware(
+        JNIEnv* env, jobject /*thiz*/, jstring appFilesDir) {
+    std::string dir;
+    if (appFilesDir) {
+        const char* chars = env->GetStringUTFChars(appFilesDir, nullptr);
+        if (chars) {
+            dir = chars;
+            env->ReleaseStringUTFChars(appFilesDir, chars);
+        }
     }
-    return nullptr;
+    std::string report = odinhub::ProbeNpuHardware(dir);
+    return env->NewStringUTF(report.c_str());
 }
 
-VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL GetInstanceProcAddr(VkInstance instance, const char* pName) {
-    if (strcmp(pName, "vkGetDeviceProcAddr") == 0) {
-        return reinterpret_cast<PFN_vkVoidFunction>(GetDeviceProcAddr);
-    }
-    return nullptr;
+JNIEXPORT jstring JNICALL
+Java_com_dfdx047_odinhub_tools_hardware_VulkanNativeBridge_nativeRunGraphicsSelfTest(
+        JNIEnv* env, jobject /*thiz*/) {
+    std::string report = odinhub::RunRealGraphicsSelfTest();
+    return env->NewStringUTF(report.c_str());
 }
 
-JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
-    LOGI("Odin Hub Vulkan Layer Inicializada!");
+JNIEXPORT jstring JNICALL
+Java_com_dfdx047_odinhub_tools_hardware_VulkanNativeBridge_nativeRunLiveSwapchainTest(
+        JNIEnv* env, jobject /*thiz*/, jobject surface, jint numFrames) {
+    ANativeWindow* win = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
+    if (!win) return env->NewStringUTF("status=FAIL\nerror=ANativeWindow_fromSurface failed\n");
+    std::string report = odinhub::RunLiveSwapchainTest(win, numFrames);
+    ANativeWindow_release(win);
+    return env->NewStringUTF(report.c_str());
+}
+
+JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* /*vm*/, void* /*reserved*/) {
+    LOGI("Odin Hub Native Graphics Bridge (ZeroFG v1.3 + FSR1 RCAS + NPU Probe) loaded");
     return JNI_VERSION_1_6;
 }
 
