@@ -244,6 +244,13 @@ O Odin Hub é um derivado muito retrabalhado de projetos open source já existen
 - **[ZeroFG](https://github.com/ZeroFGLabs/ZeroFG)** (Apache-2.0): motor open-source de geração de quadros Vulkan integrado na v0.16.
 - **[AMD FidelityFX FSR](https://gpuopen.com/amd-fsr-sdk/)** (MIT): algoritmo de nitidez adaptativa RCAS.
 
+## Como dar crédito
+
+Se você fizer fork, redistribuir ou reutilizar código do OdinHub, mantenha [LICENSE](LICENSE) e [NOTICE](NOTICE) intactos e preserve o crédito a:
+
+- **DFD (dfdx047)** — [https://github.com/dfdx047/OdinHub](https://github.com/dfdx047/OdinHub)
+- **Maximilian Keller & contribuidores do OdinTools** (base upstream) e **ZeroFG** (veja [NOTICE](NOTICE))
+
 ## Licença
 
 MIT. O aviso de copyright original é mantido em [`LICENSE`](./LICENSE), como a licença exige, junto com o copyright do trabalho deste projeto.

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 DFD (dfdx047)
+
 #include "odin_vulkan_core.h"
 #include "odin_gfx_config.h"
 #include "odin_rcas_pass.h"

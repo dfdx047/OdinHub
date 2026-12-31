@@ -244,6 +244,13 @@ Odin Hub is a heavily reworked derivative of existing open-source work, and stan
 - **[ZeroFG](https://github.com/ZeroFGLabs/ZeroFG)** (Apache-2.0) — open-source Vulkan frame generation engine integrated in v0.16.
 - **[AMD FidelityFX FSR](https://gpuopen.com/amd-fsr-sdk/)** (MIT) — RCAS contrast-adaptive sharpening algorithm.
 
+## How to Credit
+
+If you fork, redistribute, or reuse code from OdinHub, keep [LICENSE](LICENSE) and [NOTICE](NOTICE) intact and preserve credit to:
+
+- **DFD (dfdx047)** — [https://github.com/dfdx047/OdinHub](https://github.com/dfdx047/OdinHub)
+- **Maximilian Keller & OdinTools contributors** (upstream base) and **ZeroFG** (see [NOTICE](NOTICE))
+
 ## License
 
 MIT. The original copyright notice is retained in [`LICENSE`](./LICENSE) as the license requires, alongside the copyright for this project's own work.

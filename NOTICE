@@ -1,0 +1,17 @@
+OdinHub
+Copyright (c) 2026 DFD (dfdx047)
+Repository: https://github.com/dfdx047/OdinHub
+
+Licensed under the MIT License (see LICENSE).
+
+Derived from OdinTools:
+  Copyright (c) 2024 Maximilian Keller and OdinTools contributors
+  (Miguel Guzmán, GlaZedBelmont, t895, Sullyvan M, et al.)
+  Original MIT copyright notice is preserved in LICENSE.
+
+Third-Party Components:
+- ZeroFG (`app/src/main/cpp/third_party/zerofg`) — Apache-2.0 OR GPL-2.0-or-later
+  (used under Apache-2.0 for this MIT project; see `app/src/main/cpp/third_party/zerofg/ATTRIBUTION.md`)
+- AMD FidelityFX FSR 1.0 RCAS (`app/src/main/cpp/shaders/fsr_rcas.comp`) — MIT
+  (Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved; adapted for OdinHub)
+- AndroidX / Jetpack Compose / Material 3 / Room / Hilt / Kotlin — Apache-2.0
