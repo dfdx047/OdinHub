@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 DFD (dfdx047)
+
 """Converts a compiled SPIR-V binary into a C++ uint32_t array header."""
 import struct
 import sys

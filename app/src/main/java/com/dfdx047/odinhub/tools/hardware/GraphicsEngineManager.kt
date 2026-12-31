@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 DFD (dfdx047)
+
 package com.dfdx047.odinhub.tools.hardware
 
 import android.content.Context

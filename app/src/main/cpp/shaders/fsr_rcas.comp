@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 DFD (dfdx047)
+
 #version 450
 // AMD FidelityFX FSR 1.0 RCAS (Robust Contrast-Adaptive Sharpening) — MIT License
 // Adapted for Odin Hub Vulkan Compute Layer (self-contained rgba8 storage pass)
