@@ -12,4 +12,6 @@ Derived from OdinTools:
 Third-Party Components:
 - ZeroFG (`app/src/main/cpp/third_party/zerofg`) — Apache-2.0 OR GPL-2.0-or-later
   (used under Apache-2.0 for this MIT project; see `app/src/main/cpp/third_party/zerofg/ATTRIBUTION.md`)
+- AMD FidelityFX FSR 1.0 RCAS (`app/src/main/cpp/shaders/fsr_rcas.comp`) — MIT
+  (Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved; adapted for OdinHub)
 - AndroidX / Jetpack Compose / Material 3 / Room / Hilt / Kotlin — Apache-2.0
